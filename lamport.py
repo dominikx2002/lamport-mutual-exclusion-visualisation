@@ -30,20 +30,24 @@ class Simulation:
         self.entries = 0
         self.log = []
 
+    def write(self, text):
+        self.write(text)
+        self.log.append(text)
+
     def send(self, sender, receiver, type_, ts):
         msg = {"from": sender, "to": receiver, "type": type_, "ts": ts}
         self.in_flight.append(msg)
         self.sent += 1
-        print(f"P{sender} wysyła {type_} do P{receiver}, ts={ts}")
+        self.write(f"P{sender} wysyła {type_} do P{receiver}, ts={ts}")
 
     def deliver_next(self):
         if not self.in_flight:
-            print("Brak komunikatów w drodze.")
+            self.write("Brak komunikatów w drodze.")
             return
         msg = self.in_flight.pop(0)
         p = self.procs[msg["to"]]
         p.clock = max(p.clock, msg["ts"]) + 1
-        print(f"P{p.pid} odbiera {msg['type']} od P{msg['from']} (ts={msg['ts']}) zegar = {p.clock}")
+        self.write(f"P{p.pid} odbiera {msg['type']} od P{msg['from']} (ts={msg['ts']}) zegar = {p.clock}")
         if msg["type"] == "REQUEST":
             p.queue.append((msg["ts"], msg["from"]))
             p.queue.sort()
@@ -77,7 +81,7 @@ class Simulation:
                 p.state = "IN_CS"
                 p.cs_left = CS_STEP
                 self.entries += 1
-                print(f">>> P{p.pid} WCHODZI do CRITICAL SECTION")
+                self.write(f">>> P{p.pid} WCHODZI do CRITICAL SECTION")
 
     def release(self, pid):
         p = self.procs[pid]
@@ -88,10 +92,11 @@ class Simulation:
                 self.send(pid, q.pid, "RELEASE", p.clock)
         p.state = "IDLE"
         p.my_request = None
-        print(f"P{p.pid} WYCHODZI z CRITICAL SECTION >>>")
+        self.write(f"P{p.pid} WYCHODZI z CRITICAL SECTION >>>")
 
     def step(self):
         self.step_nr += 1
+        self.write(f"--- krok {i} ---")
         for p in self.procs:
             if p.state == "IN_CS":
                 p.cs_left -= 1
@@ -126,7 +131,6 @@ if __name__ == "__main__":
     sim.request(0)
     sim.request(2)
     for i in range(1, 25):
-        print(f"--- krok {i} ---")
         sim.step()
-    print(sim.step_nr, sim.sent, sim.entries)
-    print(json.dumps(sim.to_json()))
+    self.write(sim.step_nr, sim.sent, sim.entries)
+    self.write(json.dumps(sim.to_json()))
