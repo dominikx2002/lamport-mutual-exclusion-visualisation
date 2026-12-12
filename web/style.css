@@ -142,8 +142,7 @@ button.danger:hover {
 
 button:focus-visible,
 summary:focus-visible,
-input:focus-visible,
-.switch input:focus-visible + i {
+input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -157,52 +156,6 @@ input:focus-visible,
 
 .buttons button {
   flex: 1 1 auto;          /* przyciski wypełniają cały wiersz */
-}
-
-/* ---------- przełączniki (checkbox + <i> jako suwak) ---------- */
-
-.switch {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  cursor: pointer;
-}
-
-.card .switch {
-  margin-top: 10px;
-}
-
-.switch input {            /* prawdziwy checkbox jest ukryty, ale działa */
-  position: absolute;
-  opacity: 0;
-}
-
-.switch i {
-  flex-shrink: 0;
-  width: 34px;
-  height: 20px;
-  padding: 3px;
-  background: var(--muted);
-  border-radius: 10px;
-  transition: background 0.15s;
-}
-
-.switch i::before {        /* kulka suwaka */
-  content: "";
-  display: block;
-  width: 14px;
-  height: 14px;
-  background: white;
-  border-radius: 50%;
-  transition: transform 0.15s;
-}
-
-.switch input:checked + i {
-  background: var(--accent);
-}
-
-.switch input:checked + i::before {
-  transform: translateX(14px);
 }
 
 /* ---------- układ: trzy kolumny ---------- */
@@ -313,7 +266,7 @@ pre {
 }
 
 #details {
-  height: 104px;
+  height: 250px;
 }
 
 pre:empty::before {        /* podpowiedź, gdy lista jest pusta */

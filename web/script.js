@@ -23,8 +23,13 @@ const MAX_LABELS = 12;    // przy większej liczbie strzałek opisy by się zlew
 
 let state = null;         // ostatni stan otrzymany z Pythona
 let selected = null;      // pid wybranego procesu albo null
-let timer = null;         // działa, gdy włączone jest odtwarzanie
-let waiting = false;      // true = czekamy na odpowiedź na krok z odtwarzania
+
+// co jest teraz animowane na rysunku
+let flying = null;        // komunikat, który właśnie leci do odbiorcy
+let flyProgress = 0;      // gdzie jest: 0 = u nadawcy, 1 = u odbiorcy
+let newCount = 0;         // ile ostatnich komunikatów na liście jest nowych
+let newProgress = 1;      // jak bardzo "wyrosły" nowe strzałki (0–1)
+let bubble = null;        // dymek przy odbiorcy ostatniego komunikatu
 
 
 // ---------- małe pomocnicze ----------
@@ -87,36 +92,37 @@ function drawProcess(p, n) {
   ctx.font = (radius < 18 ? 11 : 14) + "px sans-serif";
   ctx.fillText("P" + p.pid, pos.x, pos.y);
 
-  if (el("clocksChk").checked) {
-    // zegar na zewnątrz okręgu, żeby nie zasłaniał sąsiadów ani strzałek
-    const text = "C=" + p.clock;
-    ctx.font = (radius < 18 ? 11 : 12) + "px sans-serif";
-    const out = position(p.pid, n, R + radius + 12);
-    // po bokach odsuwam jeszcze o pół szerokości napisu (na górze i dole o 0)
-    const side = (out.x - CENTER) / (R + radius + 12);
-    ctx.fillText(text, out.x + side * ctx.measureText(text).width / 2, out.y);
-  }
+  // zegar na zewnątrz okręgu, żeby nie zasłaniał sąsiadów ani strzałek
+  const text = "C=" + p.clock;
+  ctx.font = (radius < 18 ? 11 : 12) + "px sans-serif";
+  const out = position(p.pid, n, R + radius + 12);
+  // po bokach odsuwam jeszcze o pół szerokości napisu (na górze i dole o 0)
+  const side = (out.x - CENTER) / (R + radius + 12);
+  ctx.fillText(text, out.x + side * ctx.measureText(text).width / 2, out.y);
 }
 
-// Rysuje strzałkę i zwraca punkt, w którym ma stanąć jej opis.
-// shift = odsunięcie w bok, żeby strzałki między tą samą parą się nie nakładały
-function drawArrow(msg, n, shift, isNext) {
+// Rysuje strzałkę. progress = jaka jej część jest narysowana (0–1, 1 = cała).
+// shift = odsunięcie w bok, żeby strzałki między tą samą parą się nie nakładały.
+// Zwraca punkt na opis (label) i czubek grotu (tip).
+function drawArrow(msg, n, shift, bold, progress) {
   const a = position(msg.from, n, R);
   const b = position(msg.to, n, R);
   const length = Math.hypot(b.x - a.x, b.y - a.y);
   const dx = (b.x - a.x) / length;      // kierunek strzałki (wektor długości 1)
   const dy = (b.y - a.y) / length;
   const gap = circleRadius(n) + 4;      // zaczynamy i kończymy przy brzegu kółka
+  const full = length - 2 * gap;        // długość całej strzałki
+  const now = full * progress;          // długość narysowanej części
+  const head = Math.min(bold ? 16 : 10, now);   // długość grotu
 
   const x1 = a.x + dx * gap - dy * shift;
   const y1 = a.y + dy * gap + dx * shift;
-  const x2 = b.x - dx * gap - dy * shift;
-  const y2 = b.y - dy * gap + dx * shift;
-  const head = isNext ? 16 : 10;        // długość grotu
+  const x2 = x1 + dx * now;
+  const y2 = y1 + dy * now;
 
   ctx.strokeStyle = MSG_COLORS[msg.type];
   ctx.fillStyle = MSG_COLORS[msg.type];
-  ctx.lineWidth = isNext ? 5 : 1.5;
+  ctx.lineWidth = bold ? 5 : 1.5;
 
   // linia
   ctx.beginPath();
@@ -131,14 +137,16 @@ function drawArrow(msg, n, shift, isNext) {
   ctx.lineTo(x2 - dx * head + dy * head / 2, y2 - dy * head - dx * head / 2);
   ctx.fill();
 
-  // opis bliżej nadawcy niż odbiorcy
-  return {x: x1 + (x2 - x1) * 0.35, y: y1 + (y2 - y1) * 0.35};
+  return {
+    label: {x: x1 + dx * full * 0.35, y: y1 + dy * full * 0.35},
+    tip: {x: x2, y: y2}
+  };
 }
 
 // opis strzałki: typ i zawartość komunikatu na białym tle
-function drawLabel(msg, pos, isNext) {
+function drawLabel(msg, pos, bold) {
   const text = msg.type + " ts=" + msg.ts;
-  ctx.font = (isNext ? "bold " : "") + "12px sans-serif";
+  ctx.font = (bold ? "bold " : "") + "12px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const width = ctx.measureText(text).width + 8;
@@ -148,38 +156,201 @@ function drawLabel(msg, pos, isNext) {
   ctx.fillText(text, pos.x, pos.y);
 }
 
+// kolorowa etykieta, która leci razem z grotem
+function drawFlyingLabel(msg, pos) {
+  const text = msg.type + " ts=" + msg.ts;
+  ctx.font = "bold 13px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const width = ctx.measureText(text).width + 18;
+  ctx.beginPath();
+  ctx.roundRect(pos.x - width / 2, pos.y - 12, width, 24, 12);
+  ctx.fillStyle = MSG_COLORS[msg.type];
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "white";
+  ctx.stroke();
+  ctx.fillStyle = msg.type === "RELEASE" ? "black" : "white";   // biały na pomarańczowym ginie
+  ctx.fillText(text, pos.x, pos.y);
+}
+
+// dymek przy odbiorcy: co przyszło i co z tym zrobił
+function drawBubble(n) {
+  const radius = circleRadius(n);
+  const color = MSG_COLORS[bubble.type];
+
+  // kolorowy pierścień wokół odbiorcy
+  const p = position(bubble.pid, n, R);
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, radius + 6, 0, 2 * Math.PI);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+
+  // rozmiar zależy od najdłuższej linijki
+  let textWidth = 0;
+  bubble.lines.forEach((line, i) => {
+    ctx.font = (i === 0 ? "bold " : "") + "13px sans-serif";
+    textWidth = Math.max(textWidth, ctx.measureText(line).width);
+  });
+  const width = textWidth + 24;
+  const height = bubble.lines.length * 18 + 14;
+
+  // dymek stoi po wewnętrznej stronie okręgu, tuż obok kółka
+  const cos = Math.abs(p.x - CENTER) / R;
+  const sin = Math.abs(p.y - CENTER) / R;
+  const distance = radius + 14 + cos * width / 2 + sin * height / 2;
+  const middle = position(bubble.pid, n, R - distance);
+  const left = middle.x - width / 2;
+  const top = middle.y - height / 2;
+
+  ctx.beginPath();
+  ctx.roundRect(left, top, width, height, 8);
+  ctx.fillStyle = "white";
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+
+  ctx.fillStyle = "black";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  bubble.lines.forEach((line, i) => {
+    ctx.font = (i === 0 ? "bold " : "") + "13px sans-serif";
+    ctx.fillText(line, left + 12, top + 16 + i * 18);
+  });
+}
+
 function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const n = state.procs.length;
 
-  let messages = state.in_flight;
-  if (el("onlySelChk").checked && selected !== null) {
-    messages = messages.filter(m => m.from === selected || m.to === selected);
+  const messages = [...state.in_flight];
+  if (flying && !messages.includes(flying)) {
+    messages.unshift(flying);     // wysłany i doręczony w tym samym kroku
   }
 
-  // bez FIFO kolejność jest losowa, więc nie wiadomo, co dotrze następne
-  const next = el("fifoChk").checked ? state.in_flight[0] : null;
-  const labels = el("labelsChk").checked;
   const toLabel = [];     // opisy rysujemy po strzałkach, żeby linie ich nie przekreślały
   const count = {};       // ile strzałek narysowano już dla danej pary, np. "0-2"
+  let flyingShift = 0;
 
   // od końca, żeby następny komunikat był narysowany na wierzchu
-  for (const msg of [...messages].reverse()) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const msg = messages[i];
     const pair = msg.from + "-" + msg.to;
     count[pair] = (count[pair] || 0) + 1;
-    const isNext = msg === next;
-    const pos = drawArrow(msg, n, count[pair] * 8 - 2, isNext);
-    if (labels && (isNext || messages.length <= MAX_LABELS)) {
-      toLabel.push({msg: msg, pos: pos, isNext: isNext});
+    const shift = count[pair] * 8 - 2;
+    if (msg === flying) {
+      flyingShift = shift;        // lecący rysujemy na samym końcu
+      continue;
+    }
+    const isNew = i >= messages.length - newCount;
+    const progress = isNew ? newProgress : 1;
+    const isNext = i === 0;       // ten dotrze w następnym kroku
+    const arrow = drawArrow(msg, n, shift, isNext, progress);
+    if (progress === 1 && (isNext || messages.length <= MAX_LABELS)) {
+      toLabel.push({msg: msg, pos: arrow.label, bold: isNext});
     }
   }
 
   for (const item of toLabel) {
-    drawLabel(item.msg, item.pos, item.isNext);
+    drawLabel(item.msg, item.pos, item.bold);
   }
   for (const p of state.procs) {
     drawProcess(p, n);
   }
+  if (bubble) {
+    drawBubble(n);
+  }
+  if (flying) {
+    const arrow = drawArrow(flying, n, flyingShift, true, flyProgress);
+    drawFlyingLabel(flying, arrow.tip);
+  }
+}
+
+
+// ---------- animacja ----------
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// Przez ms milisekund wywołuje onFrame(t), gdzie t rośnie płynnie od 0 do 1.
+// Gdy czeka następne zadanie (ktoś kliknął), od razu przeskakuje na koniec.
+function animate(ms, onFrame) {
+  return new Promise(resolve => {
+    const begin = performance.now();
+    function frame() {
+      const t = pending > 0 ? 1 : Math.min(1, (performance.now() - begin) / ms);
+      onFrame(t * t * (3 - 2 * t));     // łagodny start i hamowanie
+      if (t < 1) requestAnimationFrame(frame);
+      else resolve();
+    }
+    frame();
+  });
+}
+
+// pokazuje nowy stan, a ostatnie count komunikatów "wyrasta" z nadawcy
+async function showWithNew(newState, count, ms) {
+  newCount = count;
+  newProgress = count > 0 ? 0 : 1;
+  showState(newState);
+  if (count > 0) {
+    await animate(ms, t => { newProgress = t; draw(); });
+  }
+  newCount = 0;
+}
+
+// cały krok: komunikat leci do odbiorcy, pojawia się dymek i nowe komunikaty
+async function showStep(newState, ms) {
+  const old = state;
+  const wasInFlight = old.in_flight.length > 0;
+  // Gdy nic nie leciało, komunikat mógł zostać wysłany i doręczony w jednym kroku
+  // (np. RELEASE przy wyjściu z CS). Wtedy Python podaje go w polu "delivered".
+  const msg = wasInFlight ? old.in_flight[0] : newState.delivered;
+  const fast = ms < 120;          // za szybko, żeby coś zobaczyć
+
+  if (msg && !fast) {
+    flying = msg;
+    await animate(ms * 0.6, t => { flyProgress = t; draw(); });
+    flying = null;
+  }
+  bubble = msg && !fast ? describe(msg, old, newState) : null;
+
+  const left = old.in_flight.length - (wasInFlight ? 1 : 0);   // zostało ze starych
+  await showWithNew(newState, newState.in_flight.length - left, fast ? 1 : ms * 0.2);
+}
+
+// treść dymka: co odbiorca zrobił z komunikatem
+function describe(msg, old, newState) {
+  const before = old.procs[msg.to];
+  const after = newState.procs[msg.to];
+  const lines = ["P" + msg.to + " odbiera " + msg.type + " od P" + msg.from + ", ts=" + msg.ts];
+
+  if (before.state === "DEAD") {
+    lines.push("Komunikat przepada, bo P" + msg.to + " nie działa");
+    return {pid: msg.to, type: msg.type, lines: lines};
+  }
+
+  // zegar po odbiorze; przy REQUEST wysłanie REPLY dodało jeszcze 1
+  const clock = after.clock - (msg.type === "REQUEST" ? 1 : 0);
+  // proces mógł w tym samym kroku sam coś wysłać (REQUEST albo RELEASE), to też +1
+  const sentFirst = (before.state === "IN_CS" && after.state === "IDLE") ||
+                    (before.state === "IDLE" && after.state !== "IDLE");
+  const clockBefore = before.clock + (sentFirst ? 1 : 0);
+  lines.push("zegar: max(" + clockBefore + ", " + msg.ts + ") + 1 = " + clock);
+
+  if (msg.type === "REQUEST") {
+    lines.push("żądanie do kolejki, odsyła REPLY ts=" + after.clock);
+  } else if (msg.type === "REPLY") {
+    lines.push("ma już " + after.replies.length + " z " + (newState.procs.length - 1) + " REPLY");
+  } else {
+    lines.push("usuwa żądanie P" + msg.from + " z kolejki");
+  }
+  if (before.state !== "IN_CS" && after.state === "IN_CS") {
+    lines.push("WCHODZI DO CS");
+  }
+  return {pid: msg.to, type: msg.type, lines: lines};
 }
 
 
@@ -250,9 +421,6 @@ function showState(newState) {
     .join("\n"));
   setText("log", state.log.slice(-300).reverse().join("\n"));
 
-  el("scenKillCsBtn").disabled = pidsIn("IN_CS").length === 0;
-  el("scenKillIdleBtn").disabled = pidsIn("IDLE").length === 0;
-
   showStatus();
   showDetails();
   draw();
@@ -261,35 +429,52 @@ function showState(newState) {
 
 // ---------- wywoływanie API ----------
 
-// Wykonuje funkcję z api.js i pokazuje stan, który zwróciła.
-// Przykład: await run(() => apiRequest(2));
+// Zadania wykonują się po kolei, żeby dwie animacje się nie pomieszały.
+let lastTask = Promise.resolve();
+let pending = 0;          // ile zadań czeka na swoją kolej
+
+// Wykonuje funkcję z api.js, a otrzymany stan przekazuje do funkcji show.
+// Przykład: await run(() => apiStart(5), showState);
 // Zwraca true, gdy się udało.
-async function run(action) {
-  try {
-    const newState = await action();
-    if (!newState) {
-      throw new Error("funkcja w api.js nic nie zwróciła");
+function run(action, show) {
+  pending++;
+  lastTask = lastTask.then(async () => {
+    pending--;
+    try {
+      const newState = await action();
+      if (!newState) {
+        throw new Error("funkcja w api.js nic nie zwróciła");
+      }
+      await show(newState);
+      return true;
+    } catch (error) {
+      stopPlaying();
+      setText("status", "Brak danych z serwera: " + error.message);
+      return false;
     }
-    showState(newState);
-    return true;
-  } catch (error) {
-    stopPlaying();
-    setText("status", "Brak danych z serwera: " + error.message);
-    return false;
-  }
+  });
+  return lastTask;
 }
 
 function startNew(n) {
   stopPlaying();
-  selected = null;
   el("n").value = n;
-  return run(() => apiStart(n));
+  return run(() => apiStart(n), newState => {
+    selected = null;
+    bubble = null;
+    showState(newState);
+  });
 }
 
-function step() {
-  const auto = el("autoChk").checked ? 1 : 0;
-  const fifo = el("fifoChk").checked ? 1 : 0;
-  return run(() => apiStep(auto, fifo));
+// ms = ile czasu ma zająć pokazanie tego kroku
+function step(ms) {
+  return run(apiStep, newState => showStep(newState, ms));
+}
+
+// żądanie albo awaria procesu: nowe komunikaty (jeśli są) wylatują z nadawcy
+function showAction(newState) {
+  bubble = null;
+  return showWithNew(newState, newState.in_flight.length - state.in_flight.length, 500);
 }
 
 // liczba z pola "Procesy", pilnuje zakresu 2–50
@@ -301,19 +486,30 @@ function chosenN() {
 
 // ---------- odtwarzanie ----------
 
+let playing = false;
+let playId = 0;           // zmienia się przy każdym starcie i stopie
+
+// wykonuje count kroków; getMs() podaje, ile ma trwać jeden
+async function play(count, getMs) {
+  playId++;
+  const myId = playId;    // gdy playId się zmieni, ta pętla ma się skończyć
+  for (let i = 0; i < count && playId === myId; i++) {
+    const begin = performance.now();
+    const ms = getMs();
+    if (!await step(ms)) break;
+    await sleep(Math.max(0, ms - (performance.now() - begin)));
+  }
+}
+
 function startPlaying() {
-  timer = setInterval(async () => {
-    if (waiting) return;          // poprzedni krok jeszcze trwa
-    waiting = true;
-    await step();
-    waiting = false;
-  }, 1000 / el("speed").value);
+  playing = true;
   setText("playBtn", "Pauza");
+  play(Infinity, () => 1000 / el("speed").value);
 }
 
 function stopPlaying() {
-  clearInterval(timer);
-  timer = null;
+  playing = false;
+  playId++;
   setText("playBtn", "Odtwarzaj");
 }
 
@@ -329,63 +525,31 @@ el("randomBtn").onclick = () => startNew(randomInt(5, 50));
 
 el("stepBtn").onclick = () => {
   stopPlaying();
-  step();
+  step(1100);
 };
 
-el("step10Btn").onclick = async () => {
+el("step10Btn").onclick = () => {
   stopPlaying();
-  for (let i = 0; i < 10; i++) {
-    if (!await step()) break;
-  }
+  play(10, () => 300);
 };
 
 el("playBtn").onclick = () => {
-  if (timer) stopPlaying();
+  if (playing) stopPlaying();
   else startPlaying();
 };
 
-el("speed").oninput = () => {
-  showSpeed();
-  if (timer) {                    // zmiana tempa w trakcie odtwarzania
-    stopPlaying();
-    startPlaying();
-  }
+el("speed").oninput = showSpeed;
+
+el("requestBtn").onclick = () => {
+  const pid = selected;
+  // sprawdzam stan dopiero, gdy przyjdzie kolej: proces mógł już sam zgłosić żądanie
+  run(() => state.procs[pid].state === "IDLE" ? apiRequest(pid) : state, showAction);
 };
 
-el("requestBtn").onclick = () => run(() => apiRequest(selected));
-el("killBtn").onclick = () => run(() => apiKill(selected));
-
-// scenariusze: składają się z tych samych wywołań API co zwykłe przyciski
-async function requestAll(pids) {
-  for (const pid of pids) {
-    if (!await run(() => apiRequest(pid))) break;
-  }
-}
-
-el("scenTieBtn").onclick = async () => {
-  if (await startNew(Math.max(3, chosenN()))) {
-    await requestAll([0, 2]);
-  }
+el("killBtn").onclick = () => {
+  const pid = selected;
+  run(() => apiKill(pid), showAction);
 };
-
-el("scenAllBtn").onclick = () => requestAll(pidsIn("IDLE"));
-
-el("scenRandomBtn").onclick = () => {
-  const idle = pidsIn("IDLE").sort(() => Math.random() - 0.5);   // tasowanie
-  requestAll(idle.slice(0, randomInt(1, 3)));
-};
-
-el("scenKillCsBtn").onclick = () => run(() => apiKill(pidsIn("IN_CS")[0]));
-
-el("scenKillIdleBtn").onclick = () => {
-  const idle = pidsIn("IDLE");
-  run(() => apiKill(idle[randomInt(0, idle.length - 1)]));
-};
-
-// opcje rysunku: wystarczy narysować od nowa
-for (const id of ["clocksChk", "labelsChk", "onlySelChk", "fifoChk"]) {
-  el(id).onchange = draw;
-}
 
 // klik w kółko wybiera proces, klik obok odznacza
 canvas.onclick = event => {
