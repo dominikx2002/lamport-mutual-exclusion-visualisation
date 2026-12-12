@@ -229,6 +229,14 @@ pre {
 pre:empty::before { color: var(--muted); }
 #log:empty::before     { content: "Jeszcze nic się nie wydarzyło."; }
 
+/* kolory linijek logu – jak w legendzie */
+.l-step    { color: var(--muted); }
+.l-request { color: var(--request); }
+.l-reply   { color: var(--reply); }
+.l-release { color: var(--release); }
+.l-cs      { color: #15803d; font-weight: 700; }
+.l-dead    { color: var(--danger); font-weight: 700; }
+
 /* ---------- ostrzeżenie o zablokowaniu ---------- */
 
 #status {

@@ -41,57 +41,36 @@ function drawArrow(from, to, rad, color, dashed) {
   const x1 = from.x + cos * (rad + 4), y1 = from.y + sin * (rad + 4);
   const x2 = to.x - cos * (rad + 4), y2 = to.y - sin * (rad + 4);
   ctx.strokeStyle = ctx.fillStyle = color;
-  ctx.lineWidth = 5;
-  ctx.setLineDash(dashed ? [10, 8] : []);
+  ctx.lineWidth = 3;
+  ctx.setLineDash(dashed ? [8, 6] : []);
   ctx.beginPath();
   ctx.moveTo(x1, y1);
-  ctx.lineTo(x2 - cos * 16, y2 - sin * 16);
+  ctx.lineTo(x2 - cos * 10, y2 - sin * 10);
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.beginPath();                                   // grot
   ctx.moveTo(x2, y2);
-  ctx.lineTo(x2 - 22 * Math.cos(angle - 0.4), y2 - 22 * Math.sin(angle - 0.4));
-  ctx.lineTo(x2 - 22 * Math.cos(angle + 0.4), y2 - 22 * Math.sin(angle + 0.4));
+  ctx.lineTo(x2 - 14 * Math.cos(angle - 0.4), y2 - 14 * Math.sin(angle - 0.4));
+  ctx.lineTo(x2 - 14 * Math.cos(angle + 0.4), y2 - 14 * Math.sin(angle + 0.4));
   ctx.fill();
 }
 
-// biała ramka z napisem; nie wychodzi poza rysunek i nie zasłania pola w środku
+// biała ramka z napisem; nie wychodzi poza rysunek
 function drawLabel(text, x, y, color) {
-  ctx.font = "bold 14px Segoe UI, sans-serif";
-  const w = ctx.measureText(text).width + 20;
+  ctx.font = "12px Segoe UI, sans-serif";
+  const w = ctx.measureText(text).width + 14;
   const half = canvas.width / 2 - 6;
   x = clamp(x, -half + w / 2, half - w / 2);
-  if (Math.abs(x) < 85 + w / 2 && Math.abs(y) < 60) y = y < 0 ? -62 : 62;
   ctx.beginPath();
-  ctx.roundRect(x - w / 2, y - 15, w, 30, 8);
+  ctx.roundRect(x - w / 2, y - 11, w, 22, 6);
   ctx.fillStyle = "white";
   ctx.fill();
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 1.5;
   ctx.strokeStyle = color;
   ctx.stroke();
   ctx.fillStyle = "#1b2433";
   ctx.textAlign = "center";
   ctx.fillText(text, x, y + 1);
-}
-
-// środek: kto jest w sekcji krytycznej
-function drawCenter() {
-  const inCs = state.procs.filter(p => p.state === "IN_CS");
-  ctx.beginPath();
-  ctx.roundRect(-85, -38, 170, 76, 14);
-  ctx.fillStyle = inCs.length ? "#dcfce7" : "#f3f5f9";
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = inCs.length ? STATE_COLORS.IN_CS : "#d6dce6";
-  ctx.stroke();
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#5c6880";
-  ctx.font = "13px Segoe UI, sans-serif";
-  ctx.fillText("sekcja krytyczna", 0, -15);
-  ctx.fillStyle = "#1b2433";
-  ctx.font = "bold 22px Segoe UI, sans-serif";
-  ctx.fillText(inCs.length ? names(inCs) : "wolna", 0, 13);
-
 }
 
 function draw() {
@@ -132,16 +111,34 @@ function draw() {
     const a = position(m.from, n), b = position(m.to, n);
     const color = m.lost ? STATE_COLORS.DEAD : MSG_COLORS[m.type];
     drawArrow(a, b, rad, color, m.lost);
-    drawCenter();                                    // pole w środku przykrywa strzałkę, nie odwrotnie
     const line = lastStepLines().find(l => l.includes(" odbiera ") || l.includes(" nie działa "))
                  || `P${m.to} odbiera ${m.type} od P${m.from} (ts=${m.ts})`;
     drawLabel(line, (a.x + b.x) / 2, (a.y + b.y) / 2, color);
   }
-  if (!m) drawCenter();
   ctx.restore();
 }
 
 // ---------- panele z tekstem ----------
+
+// klasa koloru dla linijki logu (te same kolory co w legendzie)
+function logClass(line) {
+  if (line.startsWith("---")) return "l-step";
+  if (line.includes("AWARIA") || line.includes("nie działa")) return "l-dead";
+  if (line.includes("WCHODZI") || line.includes("WYCHODZI")) return "l-cs";
+  if (line.includes("REQUEST") || line.includes("chce wejść")) return "l-request";
+  if (line.includes("REPLY")) return "l-reply";
+  if (line.includes("RELEASE")) return "l-release";
+  return "";
+}
+
+const escapeHtml = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function showLog() {
+  el("log").innerHTML = state.log
+    .map(line => `<span class="${logClass(line)}">${escapeHtml(line)}</span>`)
+    .join("\n");
+  el("log").scrollTop = el("log").scrollHeight;
+}
 
 // linijki logu z ostatniego kroku (po ostatnim „--- krok N ---”)
 function lastStepLines() {
@@ -168,8 +165,7 @@ function showState(newState) {
   setText("statCost", 3 * (n - 1));
 
   // log
-  setText("log", state.log.join("\n"));
-  el("log").scrollTop = el("log").scrollHeight;
+  showLog();
 
   // ostrzeżenie o zablokowaniu (punkt załamania: awaria procesu)
   let warn = "";
