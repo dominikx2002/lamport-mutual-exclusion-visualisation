@@ -1,13 +1,55 @@
+/* ---------- kolory motywu ---------- */
+
+:root {
+  color-scheme: light;
+  --bg: #edf0f5;
+  --card: #ffffff;
+  --soft: #f3f5f9;         /* tło pól i list */
+  --border: #d6dce6;
+  --text: #1b2433;
+  --muted: #5c6880;
+  --accent: #2563eb;
+  --accent-hover: #1d4fc4;
+  --danger: #c62828;
+  --danger-bg: #fdecec;
+}
+
+/* ---------- podstawy ---------- */
+
 * {
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  font-family: "Segoe UI", sans-serif;
-  font-size: 14px;
-  background: #eef1f5;
-  color: #1f2937;
+  min-width: 800px;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  margin-right: auto;      /* odpycha resztę paska na prawo */
+  font-size: 18px;
+  font-weight: 650;
+}
+
+h2,
+summary {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.hint {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 /* ---------- górny pasek ---------- */
@@ -16,154 +58,281 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 10px 20px;
-  background: #1f2a3c;
-  color: white;
+  gap: 10px 22px;
+  padding: 12px 40px;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
 }
 
-h1 {
-  margin: 0 auto 0 0;      /* odpycha resztę paska na prawo */
-  font-size: 18px;
-  font-weight: 600;
-}
-
-label {
+.group {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 8px;
 }
 
 #n {
-  width: 60px;
-  padding: 6px;
-  border: none;
-  border-radius: 6px;
+  width: 62px;
+  padding: 7px 8px;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
   font: inherit;
 }
 
 #speed {
-  width: 160px;
+  width: 120px;
+  accent-color: var(--accent);
 }
 
 #speedText {
-  min-width: 70px;         /* pasek nie skacze, gdy zmienia się tekst */
+  min-width: 65px;         /* pasek nie skacze, gdy zmienia się tekst */
+}
+
+#speedText:empty {
+  display: none;
 }
 
 /* ---------- przyciski ---------- */
 
 button {
-  padding: 7px 14px;
-  border: 1px solid #c3cad5;
-  border-radius: 6px;
-  background: white;
-  color: #1f2937;
+  padding: 7px 13px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
   font: inherit;
+  font-weight: 500;
   cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
 }
 
 button:hover {
-  background: #e4e9f0;
+  background: var(--soft);
+  border-color: var(--muted);
+}
+
+button:active {
+  transform: translateY(1px);
 }
 
 button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: default;
 }
 
 button.primary {
-  background: #2f6fed;
-  border-color: #2f6fed;
+  background: var(--accent);
+  border-color: var(--accent);
   color: white;
 }
 
 button.primary:hover {
-  background: #2459c4;
+  background: var(--accent-hover);
 }
 
 button.danger {
-  border-color: #d33;
-  color: #c22;
+  color: var(--danger);
 }
 
 button.danger:hover {
-  background: #fdeaea;
+  background: var(--danger-bg);
+  border-color: var(--danger);
 }
 
-/* ---------- układ: panel + rysunek ---------- */
+button:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+.switch input:focus-visible + i {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
-#main {
+.buttons {
   display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  gap: 16px;
-  padding: 16px 20px;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
 }
 
-#side {
-  flex: 1;
-  min-width: 380px;
-  max-width: 560px;
+.buttons button {
+  flex: 1 1 auto;          /* przyciski wypełniają cały wiersz */
+}
+
+/* ---------- przełączniki (checkbox + <i> jako suwak) ---------- */
+
+.switch {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.card,
-canvas {
-  background: white;
-  border: 1px solid #d5dbe4;
-  border-radius: 8px;
-}
-
-.card {
-  padding: 10px 14px;
-}
-
-canvas {
-  flex-shrink: 0;          /* rysunek zawsze ma 700x700 */
+  align-items: center;
+  gap: 9px;
   cursor: pointer;
 }
 
-h2 {
-  margin: 0 0 8px 0;
-  font-size: 14px;
+.card .switch {
+  margin-top: 10px;
 }
 
-small {
-  margin-left: 6px;
-  font-weight: normal;
-  color: #667085;
+.switch input {            /* prawdziwy checkbox jest ukryty, ale działa */
+  position: absolute;
+  opacity: 0;
 }
+
+.switch i {
+  flex-shrink: 0;
+  width: 34px;
+  height: 20px;
+  padding: 3px;
+  background: var(--muted);
+  border-radius: 10px;
+  transition: background 0.15s;
+}
+
+.switch i::before {        /* kulka suwaka */
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  background: white;
+  border-radius: 50%;
+  transition: transform 0.15s;
+}
+
+.switch input:checked + i {
+  background: var(--accent);
+}
+
+.switch input:checked + i::before {
+  transform: translateX(14px);
+}
+
+/* ---------- układ: trzy kolumny ---------- */
+
+#main {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr) 330px;
+  grid-template-areas: "controls stage info";
+  align-items: start;
+  gap: 16px;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 16px 40px;
+}
+
+#controls { grid-area: controls; }
+#stage    { grid-area: stage; }
+#info     { grid-area: info; }
+
+#controls,
+#stage,
+#info {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+/* węższe okno: rysunek po prawej, reszta w jednej kolumnie po lewej */
+@media (max-width: 1250px) {
+  #main {
+    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "controls stage"
+      "info     stage";
+  }
+
+  #stage {
+    position: sticky;      /* rysunek zostaje widoczny przy przewijaniu */
+    top: 16px;
+  }
+}
+
+.card {
+  padding: 14px 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+summary {
+  cursor: pointer;
+}
+
+.badge {
+  margin-left: 4px;
+  padding: 2px 10px;
+  background: var(--accent);
+  border-radius: 10px;
+  color: white;
+  font-size: 13px;
+}
+
+/* ---------- rysunek ---------- */
+
+canvas {
+  display: block;
+  /* najwyżej 700px; mniej, gdy okno jest wąskie albo niskie */
+  width: min(100%, 700px, max(460px, 100vh - 200px));
+  height: auto;
+  margin: 0 auto 12px auto;
+  background: white;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* ---------- liczniki ---------- */
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.stats b {
+  display: block;
+  color: var(--text);
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- listy tekstowe ---------- */
 
 pre {
-  height: 140px;
-  margin: 0;
-  padding: 8px;
+  height: 190px;
+  margin: 10px 0 0 0;
+  padding: 9px 11px;
   overflow-y: auto;
   white-space: pre-wrap;   /* długie linie się zawijają */
-  background: #f5f7fa;
-  border-radius: 6px;
-  font-family: Consolas, monospace;
-  font-size: 13px;
-  line-height: 1.45;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: 13px/1.5 Consolas, monospace;
 }
 
 #details {
-  height: 92px;
-  margin-top: 8px;
+  height: 104px;
 }
+
+pre:empty::before {        /* podpowiedź, gdy lista jest pusta */
+  color: var(--muted);
+}
+
+#details:empty::before { content: "Tu pojawi się stan, zegar i kolejka procesu."; }
+#flight:empty::before  { content: "Nic nie jest w drodze."; }
+#log:empty::before     { content: "Jeszcze nic się nie wydarzyło."; }
 
 /* ---------- ostrzeżenie o zablokowaniu ---------- */
 
 #status {
-  padding: 10px 14px;
-  background: #fdeaea;
-  border: 1px solid #d33;
-  border-radius: 8px;
-  color: #b91c1c;
-  font-weight: bold;
+  padding: 11px 16px;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger);
+  border-radius: 12px;
+  color: var(--danger);
+  font-weight: 600;
 }
 
 #status:empty {            /* brak tekstu = ramka znika */
@@ -172,21 +341,18 @@ pre {
 
 /* ---------- legenda (te same kolory co w script.js) ---------- */
 
-.legend div {
+.legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  line-height: 1.7;
-}
-
-.legend b {
-  width: 85px;
+  justify-content: center;
+  gap: 2px 18px;
+  font-size: 13px;
 }
 
 .dot,
 .line {
   display: inline-block;
-  margin-right: 5px;
+  margin-right: 6px;
   vertical-align: middle;
 }
 
@@ -198,8 +364,9 @@ pre {
 }
 
 .line {
-  width: 20px;
+  width: 22px;
   height: 4px;
+  border-radius: 2px;
 }
 
 .dot.idle     { background: #ccc; }

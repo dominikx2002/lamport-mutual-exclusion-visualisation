@@ -2,76 +2,129 @@
 <html lang="pl">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
   <title>Algorytm Lamporta – wzajemne wykluczanie</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-  <!-- Górny pasek: parametry i sterowanie -->
-  <div id="topbar">
+  <!-- ========== GÓRNY PASEK: sterowanie symulacją ========== -->
+  <header id="topbar">
     <h1>Wzajemne wykluczanie Lamporta</h1>
 
-    <label>
-      Liczba procesów
+    <div class="group">
+      <label for="n">Procesy</label>
       <input id="n" type="number" min="2" max="50" value="5">
-    </label>
-    <button id="startBtn" class="primary">Start</button>
-    <button id="stepBtn">Krok</button>
-    <button id="playBtn">Odtwarzaj</button>
+      <button id="randomBtn" title="Losuje liczbę procesów z przedziału 5–50">Losuj 5–50</button>
+      <button id="startBtn" class="primary">Start</button>
+    </div>
 
-    <label>
-      Tempo
+    <div class="group">
+      <button id="stepBtn">Krok</button>
+      <button id="step10Btn">10 kroków</button>
+      <button id="playBtn">Odtwarzaj</button>
+    </div>
+
+    <div class="group">
+      <label for="speed">Tempo</label>
       <input id="speed" type="range" min="1" max="30" value="3">
       <span id="speedText"></span>
-    </label>
-  </div>
+    </div>
+  </header>
 
-  <div id="main">
+  <main id="main">
 
-    <!-- Lewy panel: informacje -->
-    <div id="side">
+    <!-- ========== LEWA KOLUMNA: co mogę zrobić ========== -->
+    <section id="controls">
 
-      <div class="card legend">
-        <div>
-          <b>Procesy</b>
+      <div class="card">
+        <h2>Wybrany proces <span id="selText" class="badge">brak</span></h2>
+        <p class="hint">Kliknij kółko na rysunku, żeby wybrać proces.</p>
+        <div class="buttons">
+          <button id="requestBtn" class="primary">Chcę wejść do CS</button>
+          <button id="killBtn" class="danger">Awaria procesu</button>
+        </div>
+        <pre id="details"></pre>
+      </div>
+
+      <details class="card" open>
+        <summary>Scenariusze</summary>
+        <div class="buttons">
+          <button id="scenTieBtn">Remis: P0 i P2 naraz</button>
+          <button id="scenAllBtn">Wszyscy chcą wejść</button>
+          <button id="scenRandomBtn">Losowe żądania</button>
+          <button id="scenKillCsBtn" class="danger">Awaria procesu w CS</button>
+          <button id="scenKillIdleBtn" class="danger">Awaria bezczynnego</button>
+        </div>
+      </details>
+
+      <details class="card" open>
+        <summary>Opcje</summary>
+        <label class="switch">
+          <input id="autoChk" type="checkbox" checked><i></i>Losowe żądania, gdy jest cicho
+        </label>
+        <label class="switch">
+          <input id="fifoChk" type="checkbox" checked><i></i>Kanały FIFO
+        </label>
+        <label class="switch">
+          <input id="clocksChk" type="checkbox" checked><i></i>Pokaż zegary
+        </label>
+        <label class="switch">
+          <input id="labelsChk" type="checkbox" checked><i></i>Pokaż opisy strzałek
+        </label>
+        <label class="switch">
+          <input id="onlySelChk" type="checkbox"><i></i>Tylko komunikaty wybranego
+        </label>
+      </details>
+
+    </section>
+
+    <!-- ========== ŚRODEK: rysunek (rysuje go script.js) ========== -->
+    <section id="stage">
+      <div id="status"></div>
+
+      <div class="card">
+        <canvas id="canvas" width="700" height="700"></canvas>
+
+        <div class="legend">
           <span><i class="dot idle"></i>IDLE</span>
-          <span><i class="dot wanted"></i>czeka (WANTED)</span>
+          <span><i class="dot wanted"></i>WANTED (czeka)</span>
           <span><i class="dot incs"></i>w CS</span>
           <span><i class="dot dead"></i>awaria</span>
         </div>
-        <div>
-          <b>Komunikaty</b>
+        <div class="legend">
           <span><i class="line request"></i>REQUEST</span>
           <span><i class="line reply"></i>REPLY</span>
           <span><i class="line release"></i>RELEASE</span>
         </div>
       </div>
+    </section>
 
-      <div id="status"></div>
+    <!-- ========== PRAWA KOLUMNA: co się dzieje ========== -->
+    <section id="info">
 
-      <div class="card">
-        <h2>Wybrany proces: <span id="selText">brak</span></h2>
-        <button id="requestBtn">Chcę wejść do CS</button>
-        <button id="killBtn" class="danger">Awaria procesu</button>
-        <pre id="details"></pre>
+      <div class="card stats">
+        <div><b id="statStep">0</b>krok</div>
+        <div><b id="statCs">–</b>teraz w CS</div>
+        <div><b id="statSent">0</b>wysłane komunikaty</div>
+        <div><b id="statEntries">0</b>wejścia do CS</div>
       </div>
 
-      <div class="card">
-        <h2>Komunikaty w drodze <small>pierwszy dotrze w następnym kroku</small></h2>
+      <details class="card" open>
+        <summary>Komunikaty w drodze</summary>
+        <p class="hint">Pierwszy na liście dotrze w następnym kroku.</p>
         <pre id="flight"></pre>
-      </div>
+      </details>
 
-      <div class="card">
-        <h2>Log <small>najnowsze na górze</small></h2>
+      <details class="card" open>
+        <summary>Log zdarzeń</summary>
+        <p class="hint">Najnowsze na górze.</p>
         <pre id="log"></pre>
-      </div>
+      </details>
 
-    </div>
+    </section>
 
-    <!-- Prawa strona: rysunek (rysuje go script.js) -->
-    <canvas id="canvas" width="700" height="700"></canvas>
-
-  </div>
+  </main>
 
   <script src="script.js"></script>
 </body>
