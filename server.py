@@ -36,8 +36,6 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/start":
             n = max(2, min(50, int(params["n"][0])))
             sim = Simulation(n)
-        elif path == "/api/state":
-            pass
         elif path == "/api/step":
             sim.step()
         elif path == "/api/request":

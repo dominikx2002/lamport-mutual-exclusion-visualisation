@@ -1,7 +1,6 @@
 import json
 
 CS_STEP = 3        # ile kroków proces siedzi w sekcji krytycznej
-HISTORY = 400      # ile ostatnich doręczeń wysyłamy do diagramu czasowego
 
 
 class Process:
@@ -32,18 +31,14 @@ class Simulation:
         self.entries = 0
         self.log = []
 
-        # tylko dla rysunku (algorytm z tego nie korzysta)
-        self.delivered = []    # historia doręczonych komunikatów -> diagram czasowy
-        self.last = None       # komunikat doręczony w ostatnim kroku -> animacja
-        self.cs_spans = []     # kto i kiedy był w CS: {"pid", "start", "end"}
-        self.dead = []         # awarie: {"pid", "step"}
+        self.last = None       # komunikat doręczony w ostatnim kroku (rysuje go frontend)
 
     def write(self, text):
         print(text)
         self.log.append(text)
 
     def send(self, sender, receiver, type_, ts):
-        msg = {"from": sender, "to": receiver, "type": type_, "ts": ts, "sent": self.step_nr}
+        msg = {"from": sender, "to": receiver, "type": type_, "ts": ts}
         self.in_flight.append(msg)
         self.sent += 1
         self.write(f"P{sender} wysyła {type_} do P{receiver}, ts={ts}")
@@ -53,9 +48,7 @@ class Simulation:
             self.write("Brak komunikatów w drodze.")
             return
         msg = self.in_flight.pop(0)
-        msg["recv"] = self.step_nr
         self.last = msg
-        self.delivered.append(msg)
         p = self.procs[msg["to"]]
         if p.state == "DEAD":                     # martwy proces nic nie odbiera
             msg["lost"] = True
@@ -99,14 +92,7 @@ class Simulation:
                 p.state = "IN_CS"
                 p.cs_left = CS_STEP
                 self.entries += 1
-                self.cs_spans.append({"pid": p.pid, "start": self.step_nr, "end": None})
                 self.write(f">>> P{p.pid} WCHODZI do CRITICAL SECTION")
-
-    def end_span(self, pid):
-        for s in reversed(self.cs_spans):
-            if s["pid"] == pid and s["end"] is None:
-                s["end"] = self.step_nr
-                return
 
     def release(self, pid):
         p = self.procs[pid]
@@ -117,17 +103,13 @@ class Simulation:
                 self.send(pid, q.pid, "RELEASE", p.clock)
         p.state = "IDLE"
         p.my_request = None
-        self.end_span(pid)
         self.write(f"P{p.pid} WYCHODZI z CRITICAL SECTION >>>")
 
     def kill(self, pid):
         p = self.procs[pid]
         if p.state == "DEAD":
             return
-        if p.state == "IN_CS":
-            self.end_span(pid)
         p.state = "DEAD"                          # nic nie wysyła i nic nie odbiera
-        self.dead.append({"pid": pid, "step": self.step_nr})
         self.write(f"AWARIA: P{pid} przestaje działać")
 
     def step(self):
@@ -162,9 +144,6 @@ class Simulation:
             "entries": self.entries,
             "in_flight": self.in_flight,
             "last": self.last,
-            "delivered": self.delivered[-HISTORY:],
-            "cs_spans": self.cs_spans,
-            "dead": self.dead,
             "log": self.log[-300:],
         }
 
