@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Algorytm Lamporta – wzajemne wykluczanie</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ========== GÓRNY PASEK: sterowanie symulacją ========== -->
+  <header id="topbar">
+    <h1>Wzajemne wykluczanie Lamporta</h1>
+
+    <div class="group">
+      <label for="n">Procesy</label>
+      <input id="n" type="number" min="2" max="50" value="5">
+      <button id="randomBtn" title="Losuje liczbę procesów z przedziału 5–50">Losuj 5–50</button>
+      <button id="startBtn" class="primary">Start</button>
+    </div>
+
+    <div class="group">
+      <button id="stepBtn">Krok</button>
+      <button id="step10Btn">10 kroków</button>
+      <button id="playBtn">Odtwarzaj</button>
+    </div>
+
+    <div class="group">
+      <label for="speed">Tempo</label>
+      <input id="speed" type="range" min="0.5" max="30" step="0.5" value="0.5">
+      <span id="speedText"></span>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- ========== LEWA KOLUMNA: co mogę zrobić ========== -->
+    <section id="controls">
+
+      <div class="card">
+        <h2>Wybrany proces <span id="selText" class="badge">brak</span></h2>
+        <p class="hint">Kliknij kółko na rysunku, żeby wybrać proces.</p>
+        <div class="buttons">
+          <button id="requestBtn" class="primary">Chcę wejść do CS</button>
+          <button id="killBtn" class="danger">Awaria procesu</button>
+        </div>
+        <pre id="details"></pre>
+      </div>
+
+    </section>
+
+    <!-- ========== ŚRODEK: rysunek (rysuje go animation.js) ========== -->
+    <section id="stage">
+      <div id="status"></div>
+
+      <div class="card">
+        <canvas id="canvas" width="700" height="700"></canvas>
+
+        <div class="legend">
+          <span><i class="dot idle"></i>IDLE</span>
+          <span><i class="dot wanted"></i>WANTED (czeka)</span>
+          <span><i class="dot incs"></i>w CS</span>
+          <span><i class="dot dead"></i>awaria</span>
+        </div>
+        <div class="legend">
+          <span><i class="line request"></i>REQUEST</span>
+          <span><i class="line reply"></i>REPLY</span>
+          <span><i class="line release"></i>RELEASE</span>
+        </div>
+        <div class="legend hint">
+          <span>przerywana obwódka = chce wejść, wyśle REQUEST w następnym kroku</span>
+          <span>grot przy kółku = komunikat czeka na odbiór</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== PRAWA KOLUMNA: co się dzieje ========== -->
+    <section id="info">
+
+      <div class="card stats">
+        <div><b id="statStep">0</b>krok</div>
+        <div><b id="statCs">–</b>teraz w CS</div>
+        <div><b id="statSent">0</b>wysłane komunikaty</div>
+        <div><b id="statEntries">0</b>wejścia do CS</div>
+      </div>
+
+      <div class="card">
+        <h2>Log zdarzeń</h2>
+        <pre id="log"></pre>
+      </div>
+
+    </section>
+
+  </main>
+
+  <script src="animation.js"></script>   <!-- rysunek i panele -->
+  <script src="api.js"></script>         <!-- przyciski i połączenie z serwerem -->
+</body>
+</html>

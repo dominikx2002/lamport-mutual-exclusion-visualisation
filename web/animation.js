@@ -1,232 +1,261 @@
-// WYŚWIETLANIE: rysunek, animacja i panele z tekstem
-// Ten plik nie łączy się z serwerem. Stan symulacji dostaje z api.js.
+// WYŚWIETLANIE: rysunek i panele z tekstem.
+// Ten plik nie łączy się z serwerem. Stan symulacji (JSON z to_json()) dostaje z api.js.
+//
+// Zasada: na rysunku jest tylko to, co stało się w OSTATNIM kroku –
+// jedna strzałka = komunikat doręczony w tym kroku, podpisany tak jak w logu.
+// Reszta (komunikaty w drodze, historia) jest w panelach z tekstem.
 
-const COLORS = {IDLE: "#ccc", WANTED: "gold", IN_CS: "limegreen", DEAD: "red"};
-const MSG_COLORS = {REQUEST: "blue", REPLY: "green", RELEASE: "orange"};
-const R = 270;            // promień okręgu, na którym stoją procesy
-
-const canvas = document.getElementById("canvas");
-const ctx = canvas.getContext("2d");
-
-let state = null;         // ostatni stan otrzymany z Pythona
-let selected = null;      // pid wybranego procesu albo null
-let effects = [];         // strzałki na rysunku: {msg, lines, start, arrive, end}
-
-// ---------- pomocnicze ----------
+const STATE_COLORS = {IDLE: "#d1d5db", WANTED: "#facc15", IN_CS: "#22c55e", DEAD: "#ef4444"};
+const MSG_COLORS = {REQUEST: "#2563eb", REPLY: "#7c3aed", RELEASE: "#ea580c"};
 
 const el = id => document.getElementById(id);
 const setText = (id, text) => el(id).textContent = text;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-const clamp01 = x => Math.min(1, Math.max(0, x));
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const names = procs => procs.map(p => "P" + p.pid).join(", ");
+const fmtReq = r => r ? "(" + r[0] + ", P" + r[1] + ")" : "-";
 
-// ---------- rysunek: punkt (0, 0) to środek canvasa ----------
+const canvas = el("canvas");
+const ctx = canvas.getContext("2d");
+
+let state = null;      // ostatni stan otrzymany z Pythona
+const pinned = new Set();   // procesy dodane kliknięciem (mają okienko na stałe)
+
+// ---------- geometria ----------
+
+const R = 270;         // promień okręgu, na którym stoją procesy
 
 // miejsce procesu nr i z n; P0 na górze, dalej zgodnie z ruchem wskazówek zegara
-function position(i, n, r = R) {
+function position(i, n) {
   const angle = i * 2 * Math.PI / n - Math.PI / 2;
-  return {x: r * Math.cos(angle), y: r * Math.sin(angle)};
+  return {x: R * Math.cos(angle), y: R * Math.sin(angle)};
 }
 
-// promień kółka: 25, a przy wielu procesach mniej, żeby się nie stykały
-const circleRadius = n => Math.min(25, 0.8 * Math.PI * R / n);
+const circleRadius = n => Math.min(28, 0.75 * Math.PI * R / n);
 
-function drawProcess(p, n) {
-  const radius = circleRadius(n);
-  const {x, y} = position(p.pid, n);
+// ---------- rysowanie ----------
+
+function drawArrow(from, to, rad, color, dashed) {
+  const angle = Math.atan2(to.y - from.y, to.x - from.x);
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const x1 = from.x + cos * (rad + 4), y1 = from.y + sin * (rad + 4);
+  const x2 = to.x - cos * (rad + 4), y2 = to.y - sin * (rad + 4);
+  ctx.strokeStyle = ctx.fillStyle = color;
+  ctx.lineWidth = 5;
+  ctx.setLineDash(dashed ? [10, 8] : []);
   ctx.beginPath();
-  ctx.arc(x, y, radius, 0, 2 * Math.PI);
-  ctx.fillStyle = COLORS[p.state];
-  ctx.fill();
-  ctx.lineWidth = p.pid === selected ? 5 : 1;
-  ctx.strokeStyle = p.pid === selected ? "blue" : "black";
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2 - cos * 16, y2 - sin * 16);
   ctx.stroke();
-
-  ctx.fillStyle = "black";
-  ctx.textAlign = "center";
-  ctx.font = "12px sans-serif";
-  ctx.fillText("P" + p.pid, x, y);
-  const out = position(p.pid, n, R + radius + 22);   // zegar na zewnątrz okręgu
-  ctx.fillText("C=" + p.clock, out.x, out.y);
-}
-
-// strzałka od nadawcy; t = jaka jej część już widać (1 = sięga odbiorcy)
-function drawArrow(msg, n, t) {
-  const a = position(msg.from, n);
-  const b = position(msg.to, n);
-  const radius = circleRadius(n);
-  const length = Math.hypot(b.x - a.x, b.y - a.y) - 2 * radius;
-  const tip = radius + length * t;
-  const head = Math.min(18, length * t);
-
-  ctx.save();
-  ctx.translate(a.x, a.y);
-  ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));      // teraz oś x prowadzi do odbiorcy
-  ctx.fillStyle = MSG_COLORS[msg.type];
-  ctx.fillRect(radius, -2, tip - head - radius, 4);  // linia
+  ctx.setLineDash([]);
   ctx.beginPath();                                   // grot
-  ctx.moveTo(tip, 0);
-  ctx.lineTo(tip - head, head / 2);
-  ctx.lineTo(tip - head, -head / 2);
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - 22 * Math.cos(angle - 0.4), y2 - 22 * Math.sin(angle - 0.4));
+  ctx.lineTo(x2 - 22 * Math.cos(angle + 0.4), y2 - 22 * Math.sin(angle + 0.4));
   ctx.fill();
-  ctx.restore();
 }
 
-// dymek z tekstem obok środka strzałki
-function drawBubble(msg, lines, n) {
-  ctx.font = "bold 14px sans-serif";
-  const width = Math.max(...lines.map(line => ctx.measureText(line).width)) + 28;
-  const height = lines.length * 20 + 14;
-
-  // odsuwam dymek od strzałki w stronę środka okręgu
-  const a = position(msg.from, n);
-  const b = position(msg.to, n);
-  const angle = Math.atan2(b.y - a.y, b.x - a.x) + Math.PI / 2;
-  const x = (a.x + b.x) / 2;
-  const y = (a.y + b.y) / 2;
-  const side = x * Math.cos(angle) + y * Math.sin(angle) > 0 ? -1 : 1;
-  const dx = side * Math.cos(angle);
-  const dy = side * Math.sin(angle);
-  let d = 14 + Math.abs(dx) * width / 2 + Math.abs(dy) * height / 2;
-  // i jeszcze dalej, dopóki róg dymka wchodzi na kółka
-  while (d < R && Math.hypot(Math.abs(x + dx * d) + width / 2,
-                             Math.abs(y + dy * d) + height / 2) > R - 33) d += 4;
-  const left = x + dx * d - width / 2;
-  const top = y + dy * d - height / 2;
-
+// biała ramka z napisem; nie wychodzi poza rysunek i nie zasłania pola w środku
+function drawLabel(text, x, y, color) {
+  ctx.font = "bold 14px Segoe UI, sans-serif";
+  const w = ctx.measureText(text).width + 20;
+  const half = canvas.width / 2 - 6;
+  x = clamp(x, -half + w / 2, half - w / 2);
+  if (Math.abs(x) < 85 + w / 2 && Math.abs(y) < 60) y = y < 0 ? -62 : 62;
   ctx.beginPath();
-  ctx.roundRect(left, top, width, height, 10);
+  ctx.roundRect(x - w / 2, y - 15, w, 30, 8);
   ctx.fillStyle = "white";
   ctx.fill();
   ctx.lineWidth = 2.5;
-  ctx.strokeStyle = MSG_COLORS[msg.type];
+  ctx.strokeStyle = color;
   ctx.stroke();
-  ctx.fillStyle = "black";
-  ctx.textAlign = "left";
-  lines.forEach((line, i) => {
-    ctx.font = (i === 0 ? "bold " : "") + "14px sans-serif";   // pierwsza linijka gruba
-    ctx.fillText(line, left + 14, top + 17 + i * 20);
-  });
+  ctx.fillStyle = "#1b2433";
+  ctx.textAlign = "center";
+  ctx.fillText(text, x, y + 1);
 }
 
-// jedna klatka animacji; przeglądarka wywołuje ją ok. 60 razy na sekundę
-function frame() {
-  requestAnimationFrame(frame);
-  if (!state) return;
-  const now = performance.now();
-  const n = state.procs.length;
-  effects = effects.filter(e => now < e.end);
+// środek: kto jest w sekcji krytycznej
+function drawCenter() {
+  const inCs = state.procs.filter(p => p.state === "IN_CS");
+  ctx.beginPath();
+  ctx.roundRect(-85, -38, 170, 76, 14);
+  ctx.fillStyle = inCs.length ? "#dcfce7" : "#f3f5f9";
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = inCs.length ? STATE_COLORS.IN_CS : "#d6dce6";
+  ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#5c6880";
+  ctx.font = "13px Segoe UI, sans-serif";
+  ctx.fillText("sekcja krytyczna", 0, -15);
+  ctx.fillStyle = "#1b2433";
+  ctx.font = "bold 22px Segoe UI, sans-serif";
+  ctx.fillText(inCs.length ? names(inCs) : "wolna", 0, 13);
 
+}
+
+function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!state) return;
+  const n = state.procs.length;
+  const rad = circleRadius(n);
   ctx.save();
   ctx.translate(canvas.width / 2, canvas.height / 2);
   ctx.textBaseline = "middle";
-  for (const e of effects) {
-    const t = clamp01((now - e.start) / (e.arrive - e.start));
-    ctx.globalAlpha = clamp01((e.end - now) / 350);             // znikanie
-    drawArrow(e.msg, n, t * t * (3 - 2 * t));                   // łagodny start i koniec
+
+  // procesy
+  for (const p of state.procs) {
+    const {x, y} = position(p.pid, n);
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, 2 * Math.PI);
+    ctx.fillStyle = STATE_COLORS[p.state];
+    ctx.fill();
+    ctx.lineWidth = pinned.has(p.pid) ? 5 : 1.5;
+    ctx.strokeStyle = pinned.has(p.pid) ? "#2563eb" : "#1b2433";
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = p.state === "DEAD" ? "white" : "#1b2433";
+    ctx.font = `bold ${rad >= 18 ? 14 : 10}px Segoe UI, sans-serif`;
+    ctx.fillText("P" + p.pid, x, y + 1);
+
+    if (n <= 20) {                                   // zegar: nad kółkiem (góra) albo pod (dół)
+      ctx.fillStyle = "#5c6880";
+      ctx.font = "13px Segoe UI, sans-serif";
+      ctx.fillText("C=" + p.clock, x, y > -10 ? y + rad + 15 : y - rad - 14);
+    }
   }
-  ctx.globalAlpha = 1;
-  for (const p of state.procs) drawProcess(p, n);
-  for (const e of effects) {
-    if (now < e.arrive || !e.lines) continue;
-    ctx.globalAlpha = Math.min(clamp01((now - e.arrive) / 180), clamp01((e.end - now) / 350));
-    drawBubble(e.msg, e.lines, n);
+
+  // jedna strzałka: komunikat doręczony w tym kroku, podpis = linijka z logu
+  const m = state.last;
+  if (m) {
+    const a = position(m.from, n), b = position(m.to, n);
+    const color = m.lost ? STATE_COLORS.DEAD : MSG_COLORS[m.type];
+    drawArrow(a, b, rad, color, m.lost);
+    drawCenter();                                    // pole w środku przykrywa strzałkę, nie odwrotnie
+    const line = lastStepLines().find(l => l.includes(" odbiera ") || l.includes(" nie działa "))
+                 || `P${m.to} odbiera ${m.type} od P${m.from} (ts=${m.ts})`;
+    drawLabel(line, (a.x + b.x) / 2, (a.y + b.y) / 2, color);
   }
+  if (!m) drawCenter();
   ctx.restore();
 }
-frame();
 
-// ---------- pokazywanie stanu z Pythona ----------
+// ---------- panele z tekstem ----------
 
-// krok: najpierw leci strzałka, a po dolocie widać nowy stan i dymek
-async function showStep(newState, ms) {
-  // gdy nic nie było w drodze, doręczony komunikat podaje Python ("delivered")
-  const msg = state.in_flight[0] || newState.delivered;
-  if (msg) {
-    const slow = ms >= 450;            // szybciej nie da się przeczytać dymka
-    const start = performance.now();
-    const arrive = start + (slow ? ms * 0.6 : 350);
-    for (const e of effects) e.end = Math.min(e.end, arrive + 350);   // stare znikają
-    effects.push({msg, start, arrive,
-                  end: arrive + (slow ? 2500 : 350),
-                  lines: slow ? describe(msg, newState) : null});
-    if (slow) await sleep(ms * 0.6);
-  }
-  showState(newState);
+// linijki logu z ostatniego kroku (po ostatnim „--- krok N ---”)
+function lastStepLines() {
+  const log = state.log;
+  let i = log.length - 1;
+  while (i >= 0 && !log[i].startsWith("---")) i--;
+  return log.slice(i + 1);
 }
 
-// treść dymka: co odbiorca zrobił z komunikatem
-function describe(msg, newState) {
-  const p = newState.procs[msg.to];
-  const title = msg.type + " od P" + msg.from + ", ts=" + msg.ts;
-  if (p.state === "DEAD") return [title, "przepada, bo P" + p.pid + " nie działa"];
-
-  const isRequest = msg.type === "REQUEST";
-  const clock = isRequest ? p.clock - 1 : p.clock;   // wysłanie REPLY dodało jeszcze 1
-  const lines = [title, "zegar: max(C, " + msg.ts + ") + 1 = " + clock];
-  if (isRequest) lines.push("żądanie do kolejki, odsyła REPLY ts=" + p.clock);
-  if (msg.type === "REPLY") lines.push("ma już " + p.replies.length + " z " + (newState.procs.length - 1) + " REPLY");
-  if (msg.type === "RELEASE") lines.push("usuwa żądanie P" + msg.from + " z kolejki");
-  if (p.state === "IN_CS" && state.procs[p.pid].state !== "IN_CS") lines.push("WCHODZI DO CS");
-  return lines;
-}
-
-// pokazuje cały stan: liczniki, log, ostrzeżenie i wybrany proces
 function showState(newState) {
   state = newState;
-  if (state.step === 0) effects = [];
-  const inCs = state.procs.filter(p => p.state === "IN_CS");
-  const wanted = state.procs.filter(p => p.state === "WANTED");
+  const procs = state.procs;
+  const n = procs.length;
+  const inCs = procs.filter(p => p.state === "IN_CS");
+  const wanted = procs.filter(p => p.state === "WANTED");
+  const dead = procs.filter(p => p.state === "DEAD");
+  for (const pid of pinned) if (pid >= n) pinned.delete(pid);
 
   setText("statStep", state.step);
   setText("statCs", names(inCs) || "–");
   setText("statSent", state.sent);
   setText("statEntries", state.entries);
+  setText("statFlight", state.in_flight.length);
+  setText("statCost", 3 * (n - 1));
 
+  // log
   setText("log", state.log.join("\n"));
   el("log").scrollTop = el("log").scrollHeight;
 
-  const blocked = wanted.length > 0 && inCs.length === 0 && state.in_flight.length === 0;
-  setText("status", blocked ? "Zablokowanie: czekają " + names(wanted) + ", a nic nie jest w drodze." : "");
-  showDetails();
+  // ostrzeżenie o zablokowaniu (punkt załamania: awaria procesu)
+  let warn = "";
+  if (wanted.length && !inCs.length && !state.in_flight.length) {
+    warn = `Zablokowanie: ${names(wanted)} czeka w nieskończoność – nic nie jest już w drodze.`;
+    if (dead.length) warn += ` Powód: awaria ${names(dead)} (brak REPLY albo RELEASE).`;
+  }
+  setText("status", warn);
+
+  showCards();
+  draw();
 }
 
-// panel "Wybrany proces"
-function showDetails() {
-  const p = state.procs[selected];     // undefined, gdy nic nie wybrano
-  setText("selText", p ? "P" + p.pid : "brak");
-  el("requestBtn").disabled = !p || p.state !== "IDLE";
-  el("killBtn").disabled = !p || p.state === "DEAD";
-  if (!p) return setText("details", "");
-
-  const queue = p.queue.map(([ts, pid]) => "(" + ts + ", P" + pid + ")").join(" ");
-  const lines = ["stan: " + p.state, "zegar: " + p.clock, "kolejka: " + (queue || "pusta")];
+// opis procesu: stan, zegar, kolejka i dlaczego czeka
+function detailsLines(p) {
+  const n = state.procs.length;
+  const lines = [
+    "zegar:         " + p.clock,
+    "moje żądanie:  " + fmtReq(p.my_request),
+    "kolejka:       " + (p.queue.map(fmtReq).join(" ") || "pusta"),
+  ];
   if (p.state === "WANTED") {
-    const missing = state.procs.filter(q => q !== p && !p.replies.includes(q.pid));
-    lines.push(missing.length > 0
-      ? "Czeka na REPLY od: " + names(missing)
-      : "Ma komplet REPLY, ale pierwsze w kolejce jest żądanie P" + p.queue[0][1]);
+    lines.push(`REPLY:         ${p.replies.length} z ${n - 1}`);
+    const missing = state.procs.filter(q => q.pid !== p.pid && !p.replies.includes(q.pid));
+    if (missing.length) {
+      lines.push("→ czeka na REPLY od: " + names(missing));
+    } else if (p.queue[0] && p.queue[0][1] !== p.pid) {
+      lines.push("→ ma komplet REPLY, ale pierwsze w kolejce", "  jest " + fmtReq(p.queue[0]) +
+                 ", czeka na RELEASE od P" + p.queue[0][1]);
+    } else {
+      lines.push("→ spełnia warunek, wejdzie do CS");
+    }
+  } else if (p.state === "IN_CS") {
+    lines.push(`→ w CS, wyjdzie za ${p.cs_left} krok(i)`, "  i wyśle RELEASE do wszystkich");
+  } else if (p.state === "DEAD") {
+    lines.push("→ awaria: nie odbiera, nie odpowie REPLY,", "  nie wyśle RELEASE");
+  } else {
+    lines.push("→ nic nie chce, na REQUEST odpowiada REPLY");
   }
-  setText("details", lines.join("\n"));
+  return lines;
+}
+
+// okienka: procesy w CS, czekające (w kolejności (ts, pid)) i dodane kliknięciem
+function showCards() {
+  const order = p => p.state === "IN_CS" ? [0, 0, 0]
+    : p.state === "WANTED" && p.my_request ? [1, p.my_request[0], p.my_request[1]]
+    : p.state === "DEAD" ? [2, p.pid, 0]
+    : [3, p.pid, 0];
+  const cmp = (a, b) => { const x = order(a), y = order(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+  const shown = state.procs
+    .filter(p => p.state !== "IDLE" || pinned.has(p.pid))
+    .sort(cmp);
+
+  el("cards").innerHTML = shown.map(p => `
+    <div class="pcard ${p.state}">
+      <header>
+        <b>P${p.pid}</b><span class="state">${p.state}</span>
+        ${pinned.has(p.pid) ? `<button class="close" data-act="unpin" data-pid="${p.pid}" title="Usuń okienko">✕</button>` : ""}
+      </header>
+      <pre>${detailsLines(p).join("\n")}</pre>
+      <div class="buttons">
+        <button class="primary" data-act="request" data-pid="${p.pid}" ${p.state !== "IDLE" ? "disabled" : ""}>Chcę wejść do CS</button>
+        <button class="danger" data-act="kill" data-pid="${p.pid}" ${p.state === "DEAD" ? "disabled" : ""}>Awaria</button>
+      </div>
+    </div>`).join("");
 }
 
 // ---------- mysz i suwak ----------
 
-// klik w kółko wybiera proces, klik obok odznacza
 canvas.onclick = event => {
+  if (!state) return;
   const scale = canvas.width / canvas.clientWidth;   // rysunek bywa pomniejszony
   const x = event.offsetX * scale - canvas.width / 2;
   const y = event.offsetY * scale - canvas.height / 2;
   const n = state.procs.length;
   const hit = state.procs.find(p => {
     const pos = position(p.pid, n);
-    return Math.hypot(x - pos.x, y - pos.y) <= circleRadius(n) + 3;
+    return Math.hypot(x - pos.x, y - pos.y) <= circleRadius(n) + 4;
   });
-  selected = hit ? hit.pid : null;
-  showDetails();
+  if (!hit) return;
+  if (pinned.has(hit.pid)) pinned.delete(hit.pid);   // drugie kliknięcie zdejmuje okienko
+  else pinned.add(hit.pid);
+  showCards();
+  draw();
 };
 
-const showSpeed = () => setText("speedText", el("speed").value + " na sek.");
-el("speed").oninput = showSpeed;
+const showSpeed = () => setText("speedText", el("speed").value + " kroków/s");
+el("speed").addEventListener("input", showSpeed);
 showSpeed();
