@@ -13,9 +13,9 @@ async function apiStart(n) {
   return await callApi("/api/start?n=" + n);
 }
 
-// Jeden krok symulacji. auto i fifo to 1 albo 0 (przełączniki z panelu "Opcje")
-async function apiStep(auto, fifo) {
-  return await callApi("/api/step?auto=" + auto + "&fifo=" + fifo);
+// Jeden krok symulacji
+async function apiStep() {
+  return await callApi("/api/step");
 }
 
 // Proces pid chce wejść do sekcji krytycznej
