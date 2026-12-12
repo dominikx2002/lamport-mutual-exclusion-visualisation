@@ -27,7 +27,7 @@
 
     <div class="group">
       <label for="speed">Tempo</label>
-      <input id="speed" type="range" min="1" max="30" value="3">
+      <input id="speed" type="range" min="0.5" max="30" step="0.5" value="1">
       <span id="speedText"></span>
     </div>
   </header>
@@ -46,36 +46,6 @@
         </div>
         <pre id="details"></pre>
       </div>
-
-      <details class="card" open>
-        <summary>Scenariusze</summary>
-        <div class="buttons">
-          <button id="scenTieBtn">Remis: P0 i P2 naraz</button>
-          <button id="scenAllBtn">Wszyscy chcą wejść</button>
-          <button id="scenRandomBtn">Losowe żądania</button>
-          <button id="scenKillCsBtn" class="danger">Awaria procesu w CS</button>
-          <button id="scenKillIdleBtn" class="danger">Awaria bezczynnego</button>
-        </div>
-      </details>
-
-      <details class="card" open>
-        <summary>Opcje</summary>
-        <label class="switch">
-          <input id="autoChk" type="checkbox" checked><i></i>Losowe żądania, gdy jest cicho
-        </label>
-        <label class="switch">
-          <input id="fifoChk" type="checkbox" checked><i></i>Kanały FIFO
-        </label>
-        <label class="switch">
-          <input id="clocksChk" type="checkbox" checked><i></i>Pokaż zegary
-        </label>
-        <label class="switch">
-          <input id="labelsChk" type="checkbox" checked><i></i>Pokaż opisy strzałek
-        </label>
-        <label class="switch">
-          <input id="onlySelChk" type="checkbox"><i></i>Tylko komunikaty wybranego
-        </label>
-      </details>
 
     </section>
 
