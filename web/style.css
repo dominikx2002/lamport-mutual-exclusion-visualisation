@@ -290,7 +290,7 @@ pre:empty::before {        /* podpowiedź, gdy lista jest pusta */
   display: none;
 }
 
-/* ---------- legenda (te same kolory co w script.js) ---------- */
+/* ---------- legenda (te same kolory co w animation.js) ---------- */
 
 .legend {
   display: flex;
