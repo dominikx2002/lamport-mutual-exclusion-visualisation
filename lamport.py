@@ -1,3 +1,5 @@
+CS_STEP = 3
+
 class Process:
     def __init__(self, pid):
         self.pid = pid
@@ -7,6 +9,9 @@ class Process:
         self.state = "IDLE"
         self.my_request = None
         self.replies = set()
+
+        self.cs_left = 0
+
 
     def can_enter_cs(self, n):
         return (self.state == "WANTED" 
@@ -62,7 +67,8 @@ class Simulation:
         n = len(self.procs)
         for p in self.procs:
             if p.can_enter_cs(n):
-                p .state = "IN CS"
+                p.state = "IN_CS"
+                p.cs_left = CS_STEP
                 print(f">>> P{p.pid} WCHODZI do CRITICAL SECTION")
 
     def release(self, pid):
@@ -76,21 +82,21 @@ class Simulation:
         p.my_request = None
         print(f"P{p.pid} WYCHODZI z CRITICAL SECTION >>>")
 
+    def step(self):
+        for p in self.procs:
+            if p.state == "IN_CS":
+                p.cs_left -= 1
+                if p.cs_left == 0:
+                    self.release(p.pid)
+        if self.in_flight:
+            self.deliver_next()
+        self.check_entries()
 
-sim = Simulation(3)
-sim.request(0)
-sim.request(2)
 
-def run():
-    while sim.in_flight:
-        sim.deliver_next()
-        sim.check_entries()
-
-run()
-sim.release(0)
-run()
-sim.release(2)
-run()
-
-for p in sim.procs:
-    print(f"P{p.pid}: stan={p.state}, kolejka={p.queue}")
+if __name__ == "__main__":
+    sim = Simulation(3)
+    sim.request(0)
+    sim.request(2)
+    for i in range(1, 25):
+        print(f"--- krok {i} ---")
+        sim.step()
