@@ -1,3 +1,5 @@
+import json
+
 CS_STEP = 3
 
 class Process:
@@ -23,10 +25,15 @@ class Simulation:
     def __init__(self, n):
         self.procs = [Process(i) for i in range(n)]
         self.in_flight = []
+        self.step_nr = 0
+        self.sent = 0
+        self.entries = 0
+        self.log = []
 
     def send(self, sender, receiver, type_, ts):
         msg = {"from": sender, "to": receiver, "type": type_, "ts": ts}
         self.in_flight.append(msg)
+        self.sent += 1
         print(f"P{sender} wysyła {type_} do P{receiver}, ts={ts}")
 
     def deliver_next(self):
@@ -69,6 +76,7 @@ class Simulation:
             if p.can_enter_cs(n):
                 p.state = "IN_CS"
                 p.cs_left = CS_STEP
+                self.entries += 1
                 print(f">>> P{p.pid} WCHODZI do CRITICAL SECTION")
 
     def release(self, pid):
@@ -83,6 +91,7 @@ class Simulation:
         print(f"P{p.pid} WYCHODZI z CRITICAL SECTION >>>")
 
     def step(self):
+        self.step_nr += 1
         for p in self.procs:
             if p.state == "IN_CS":
                 p.cs_left -= 1
@@ -92,6 +101,25 @@ class Simulation:
             self.deliver_next()
         self.check_entries()
 
+    def to_json(self):
+        procs_json = []
+        for p in self.procs:
+            procs_json.append({
+                "pid": p.pid,
+                "clock": p.clock,
+                "state": p.state,
+                "queue": p.queue,
+                "replies": list(p.replies),
+            })
+        return {
+            "step": self.step_nr,
+            "procs": procs_json,
+            "sent": self.sent,
+            "entries": self.entries,
+            "in_flight": self.in_flight,
+            "log": self.log,
+        }
+
 
 if __name__ == "__main__":
     sim = Simulation(3)
@@ -100,3 +128,5 @@ if __name__ == "__main__":
     for i in range(1, 25):
         print(f"--- krok {i} ---")
         sim.step()
+    print(sim.step_nr, sim.sent, sim.entries)
+    print(json.dumps(sim.to_json()))
