@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <title>Algorytm Lamporta – wzajemne wykluczanie</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Górny pasek: parametry i sterowanie -->
+  <div id="topbar">
+    <h1>Wzajemne wykluczanie Lamporta</h1>
+
+    <label>
+      Liczba procesów
+      <input id="n" type="number" min="2" max="50" value="5">
+    </label>
+    <button id="startBtn" class="primary">Start</button>
+    <button id="stepBtn">Krok</button>
+    <button id="playBtn">Odtwarzaj</button>
+
+    <label>
+      Tempo
+      <input id="speed" type="range" min="1" max="30" value="3">
+      <span id="speedText"></span>
+    </label>
+  </div>
+
+  <div id="main">
+
+    <!-- Lewy panel: informacje -->
+    <div id="side">
+
+      <div class="card legend">
+        <div>
+          <b>Procesy</b>
+          <span><i class="dot idle"></i>IDLE</span>
+          <span><i class="dot wanted"></i>czeka (WANTED)</span>
+          <span><i class="dot incs"></i>w CS</span>
+          <span><i class="dot dead"></i>awaria</span>
+        </div>
+        <div>
+          <b>Komunikaty</b>
+          <span><i class="line request"></i>REQUEST</span>
+          <span><i class="line reply"></i>REPLY</span>
+          <span><i class="line release"></i>RELEASE</span>
+        </div>
+      </div>
+
+      <div id="status"></div>
+
+      <div class="card">
+        <h2>Wybrany proces: <span id="selText">brak</span></h2>
+        <button id="requestBtn">Chcę wejść do CS</button>
+        <button id="killBtn" class="danger">Awaria procesu</button>
+        <pre id="details"></pre>
+      </div>
+
+      <div class="card">
+        <h2>Komunikaty w drodze <small>pierwszy dotrze w następnym kroku</small></h2>
+        <pre id="flight"></pre>
+      </div>
+
+      <div class="card">
+        <h2>Log <small>najnowsze na górze</small></h2>
+        <pre id="log"></pre>
+      </div>
+
+    </div>
+
+    <!-- Prawa strona: rysunek (rysuje go script.js) -->
+    <canvas id="canvas" width="700" height="700"></canvas>
+
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

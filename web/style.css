@@ -1,0 +1,212 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", sans-serif;
+  font-size: 14px;
+  background: #eef1f5;
+  color: #1f2937;
+}
+
+/* ---------- górny pasek ---------- */
+
+#topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  background: #1f2a3c;
+  color: white;
+}
+
+h1 {
+  margin: 0 auto 0 0;      /* odpycha resztę paska na prawo */
+  font-size: 18px;
+  font-weight: 600;
+}
+
+label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 8px;
+}
+
+#n {
+  width: 60px;
+  padding: 6px;
+  border: none;
+  border-radius: 6px;
+  font: inherit;
+}
+
+#speed {
+  width: 160px;
+}
+
+#speedText {
+  min-width: 70px;         /* pasek nie skacze, gdy zmienia się tekst */
+}
+
+/* ---------- przyciski ---------- */
+
+button {
+  padding: 7px 14px;
+  border: 1px solid #c3cad5;
+  border-radius: 6px;
+  background: white;
+  color: #1f2937;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #e4e9f0;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary {
+  background: #2f6fed;
+  border-color: #2f6fed;
+  color: white;
+}
+
+button.primary:hover {
+  background: #2459c4;
+}
+
+button.danger {
+  border-color: #d33;
+  color: #c22;
+}
+
+button.danger:hover {
+  background: #fdeaea;
+}
+
+/* ---------- układ: panel + rysunek ---------- */
+
+#main {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 16px 20px;
+}
+
+#side {
+  flex: 1;
+  min-width: 380px;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card,
+canvas {
+  background: white;
+  border: 1px solid #d5dbe4;
+  border-radius: 8px;
+}
+
+.card {
+  padding: 10px 14px;
+}
+
+canvas {
+  flex-shrink: 0;          /* rysunek zawsze ma 700x700 */
+  cursor: pointer;
+}
+
+h2 {
+  margin: 0 0 8px 0;
+  font-size: 14px;
+}
+
+small {
+  margin-left: 6px;
+  font-weight: normal;
+  color: #667085;
+}
+
+pre {
+  height: 140px;
+  margin: 0;
+  padding: 8px;
+  overflow-y: auto;
+  white-space: pre-wrap;   /* długie linie się zawijają */
+  background: #f5f7fa;
+  border-radius: 6px;
+  font-family: Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#details {
+  height: 92px;
+  margin-top: 8px;
+}
+
+/* ---------- ostrzeżenie o zablokowaniu ---------- */
+
+#status {
+  padding: 10px 14px;
+  background: #fdeaea;
+  border: 1px solid #d33;
+  border-radius: 8px;
+  color: #b91c1c;
+  font-weight: bold;
+}
+
+#status:empty {            /* brak tekstu = ramka znika */
+  display: none;
+}
+
+/* ---------- legenda (te same kolory co w script.js) ---------- */
+
+.legend div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  line-height: 1.7;
+}
+
+.legend b {
+  width: 85px;
+}
+
+.dot,
+.line {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
+.dot {
+  width: 13px;
+  height: 13px;
+  border: 1px solid black;
+  border-radius: 50%;
+}
+
+.line {
+  width: 20px;
+  height: 4px;
+}
+
+.dot.idle     { background: #ccc; }
+.dot.wanted   { background: gold; }
+.dot.incs     { background: limegreen; }
+.dot.dead     { background: red; }
+
+.line.request { background: blue; }
+.line.reply   { background: green; }
+.line.release { background: orange; }
