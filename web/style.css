@@ -40,8 +40,7 @@ h1 {
   font-weight: 650;
 }
 
-h2,
-summary {
+h2 {
   font-size: 15px;
   font-weight: 600;
 }
@@ -141,7 +140,6 @@ button.danger:hover {
 }
 
 button:focus-visible,
-summary:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -162,7 +160,7 @@ input:focus-visible {
 
 #main {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr) 330px;
+  grid-template-columns: 300px minmax(0, 1fr) 380px;
   grid-template-areas: "controls stage info";
   align-items: start;
   gap: 16px;
@@ -204,10 +202,6 @@ input:focus-visible {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 12px;
-}
-
-summary {
-  cursor: pointer;
 }
 
 .badge {
@@ -269,12 +263,16 @@ pre {
   height: 250px;
 }
 
+#log {
+  height: max(400px, 100vh - 330px);   /* do dołu okna */
+  font-size: 12px;
+}
+
 pre:empty::before {        /* podpowiedź, gdy lista jest pusta */
   color: var(--muted);
 }
 
 #details:empty::before { content: "Tu pojawi się stan, zegar i kolejka procesu."; }
-#flight:empty::before  { content: "Nic nie jest w drodze."; }
 #log:empty::before     { content: "Jeszcze nic się nie wydarzyło."; }
 
 /* ---------- ostrzeżenie o zablokowaniu ---------- */

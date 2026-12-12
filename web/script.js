@@ -19,17 +19,14 @@ const MSG_COLORS = {
 
 const CENTER = 350;       // środek canvasa
 const R = 270;            // promień dużego okręgu, na którym stoją procesy
-const MAX_LABELS = 12;    // przy większej liczbie strzałek opisy by się zlewały
 
 let state = null;         // ostatni stan otrzymany z Pythona
 let selected = null;      // pid wybranego procesu albo null
 
-// co jest teraz animowane na rysunku
-let flying = null;        // komunikat, który właśnie leci do odbiorcy
-let flyProgress = 0;      // gdzie jest: 0 = u nadawcy, 1 = u odbiorcy
-let newCount = 0;         // ile ostatnich komunikatów na liście jest nowych
-let newProgress = 1;      // jak bardzo "wyrosły" nowe strzałki (0–1)
-let bubble = null;        // dymek przy odbiorcy ostatniego komunikatu
+// Komunikaty animowane na rysunku. Każdy najpierw leci, a po dolocie pokazuje dymek:
+// {msg, lines, start, arrive, end}, gdzie start/arrive/end to czasy w milisekundach
+let effects = [];
+let frameRunning = false; // czy trwa rysowanie klatka po klatce
 
 
 // ---------- małe pomocnicze ----------
@@ -101,28 +98,32 @@ function drawProcess(p, n) {
   ctx.fillText(text, out.x + side * ctx.measureText(text).width / 2, out.y);
 }
 
-// Rysuje strzałkę. progress = jaka jej część jest narysowana (0–1, 1 = cała).
-// shift = odsunięcie w bok, żeby strzałki między tą samą parą się nie nakładały.
-// Zwraca punkt na opis (label) i czubek grotu (tip).
-function drawArrow(msg, n, shift, bold, progress) {
+// ogranicza liczbę do przedziału 0–1
+function clamp01(x) {
+  return Math.min(1, Math.max(0, x));
+}
+
+// Strzałka zaczepiona u nadawcy, która rozciąga się do odbiorcy.
+// t = 0: dopiero wychodzi, t = 1: sięga odbiorcy. alpha = widoczność od 0 do 1.
+function drawArrow(msg, n, t, alpha) {
   const a = position(msg.from, n, R);
   const b = position(msg.to, n, R);
   const length = Math.hypot(b.x - a.x, b.y - a.y);
   const dx = (b.x - a.x) / length;      // kierunek strzałki (wektor długości 1)
   const dy = (b.y - a.y) / length;
-  const gap = circleRadius(n) + 4;      // zaczynamy i kończymy przy brzegu kółka
-  const full = length - 2 * gap;        // długość całej strzałki
-  const now = full * progress;          // długość narysowanej części
-  const head = Math.min(bold ? 16 : 10, now);   // długość grotu
+  const radius = circleRadius(n);
+  const now = (length - 2 * radius) * t;    // długość od brzegu kółka do brzegu kółka
+  const head = Math.min(18, now);           // długość grotu
 
-  const x1 = a.x + dx * gap - dy * shift;
-  const y1 = a.y + dy * gap + dx * shift;
+  const x1 = a.x + dx * radius;
+  const y1 = a.y + dy * radius;
   const x2 = x1 + dx * now;
   const y2 = y1 + dy * now;
 
+  ctx.globalAlpha = alpha;
   ctx.strokeStyle = MSG_COLORS[msg.type];
   ctx.fillStyle = MSG_COLORS[msg.type];
-  ctx.lineWidth = bold ? 5 : 1.5;
+  ctx.lineWidth = 4;
 
   // linia
   ctx.beginPath();
@@ -136,135 +137,112 @@ function drawArrow(msg, n, shift, bold, progress) {
   ctx.lineTo(x2 - dx * head - dy * head / 2, y2 - dy * head + dx * head / 2);
   ctx.lineTo(x2 - dx * head + dy * head / 2, y2 - dy * head - dx * head / 2);
   ctx.fill();
-
-  return {
-    label: {x: x1 + dx * full * 0.35, y: y1 + dy * full * 0.35},
-    tip: {x: x2, y: y2}
-  };
+  ctx.globalAlpha = 1;
 }
 
-// opis strzałki: typ i zawartość komunikatu na białym tle
-function drawLabel(msg, pos, bold) {
-  const text = msg.type + " ts=" + msg.ts;
-  ctx.font = (bold ? "bold " : "") + "12px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const width = ctx.measureText(text).width + 8;
-  ctx.fillStyle = "white";
-  ctx.fillRect(pos.x - width / 2, pos.y - 8, width, 16);
-  ctx.fillStyle = "black";
-  ctx.fillText(text, pos.x, pos.y);
-}
-
-// kolorowa etykieta, która leci razem z grotem
-function drawFlyingLabel(msg, pos) {
-  const text = msg.type + " ts=" + msg.ts;
-  ctx.font = "bold 13px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const width = ctx.measureText(text).width + 18;
+// pierścień rozchodzący się od odbiorcy zaraz po dolocie, t od 0 do 1
+function drawRing(msg, n, t) {
+  const p = position(msg.to, n, R);
+  ctx.globalAlpha = 1 - t;
   ctx.beginPath();
-  ctx.roundRect(pos.x - width / 2, pos.y - 12, width, 24, 12);
-  ctx.fillStyle = MSG_COLORS[msg.type];
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = "white";
+  ctx.arc(p.x, p.y, circleRadius(n) + 3 + 16 * t, 0, 2 * Math.PI);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = MSG_COLORS[msg.type];
   ctx.stroke();
-  ctx.fillStyle = msg.type === "RELEASE" ? "black" : "white";   // biały na pomarańczowym ginie
-  ctx.fillText(text, pos.x, pos.y);
+  ctx.globalAlpha = 1;
 }
 
-// dymek przy odbiorcy: co przyszło i co z tym zrobił
-function drawBubble(n) {
-  const radius = circleRadius(n);
-  const color = MSG_COLORS[bubble.type];
-
-  // kolorowy pierścień wokół odbiorcy
-  const p = position(bubble.pid, n, R);
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, radius + 6, 0, 2 * Math.PI);
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = color;
-  ctx.stroke();
+// dymek obok środka strzałki; alpha = widoczność od 0 do 1
+function drawBubble(msg, lines, n, alpha) {
+  function setFont(i) {
+    ctx.font = (i === 0 ? "bold " : "") + "14px sans-serif";
+  }
 
   // rozmiar zależy od najdłuższej linijki
   let textWidth = 0;
-  bubble.lines.forEach((line, i) => {
-    ctx.font = (i === 0 ? "bold " : "") + "13px sans-serif";
+  lines.forEach((line, i) => {
+    setFont(i);
     textWidth = Math.max(textWidth, ctx.measureText(line).width);
   });
-  const width = textWidth + 24;
-  const height = bubble.lines.length * 18 + 14;
+  const width = textWidth + 28;
+  const height = lines.length * 20 + 14;
 
-  // dymek stoi po wewnętrznej stronie okręgu, tuż obok kółka
-  const cos = Math.abs(p.x - CENTER) / R;
-  const sin = Math.abs(p.y - CENTER) / R;
-  const distance = radius + 14 + cos * width / 2 + sin * height / 2;
-  const middle = position(bubble.pid, n, R - distance);
-  const left = middle.x - width / 2;
-  const top = middle.y - height / 2;
+  // środek strzałki i kierunek prostopadły do niej
+  const a = position(msg.from, n, R);
+  const b = position(msg.to, n, R);
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  const midX = (a.x + b.x) / 2;
+  const midY = (a.y + b.y) / 2;
+  let sideX = -(b.y - a.y) / length;
+  let sideY = (b.x - a.x) / length;
+  // z dwóch stron wybieram tę bliżej środka rysunku, bo tam jest miejsce
+  if (sideX * (CENTER - midX) + sideY * (CENTER - midY) < 0) {
+    sideX = -sideX;
+    sideY = -sideY;
+  }
+  // odsuwam tyle, żeby dymek nie dotykał linii
+  let distance = 14 + Math.abs(sideX) * width / 2 + Math.abs(sideY) * height / 2;
+  let x = midX + sideX * distance;
+  let y = midY + sideY * distance;
+  // i dalej do środka, dopóki róg dymka wchodzi na kółka procesów
+  const free = R - circleRadius(n) - 8;
+  while (distance < R &&
+         Math.hypot(Math.abs(x - CENTER) + width / 2, Math.abs(y - CENTER) + height / 2) > free) {
+    distance += 4;
+    x = midX + sideX * distance;
+    y = midY + sideY * distance;
+  }
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y);      // od teraz (0, 0) to środek dymka
+  ctx.scale(0.85 + 0.15 * alpha, 0.85 + 0.15 * alpha);
 
   ctx.beginPath();
-  ctx.roundRect(left, top, width, height, 8);
+  ctx.roundRect(-width / 2, -height / 2, width, height, 10);
+  ctx.shadowColor = "rgba(0, 0, 0, 0.25)";
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 3;
   ctx.fillStyle = "white";
   ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = color;
+  ctx.shadowColor = "transparent";
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = MSG_COLORS[msg.type];
   ctx.stroke();
 
   ctx.fillStyle = "black";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  bubble.lines.forEach((line, i) => {
-    ctx.font = (i === 0 ? "bold " : "") + "13px sans-serif";
-    ctx.fillText(line, left + 12, top + 16 + i * 18);
+  lines.forEach((line, i) => {
+    setFont(i);
+    ctx.fillText(line, -width / 2 + 14, -height / 2 + 17 + i * 20);
   });
+  ctx.restore();
 }
 
 function draw() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const now = performance.now();
   const n = state.procs.length;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  const messages = [...state.in_flight];
-  if (flying && !messages.includes(flying)) {
-    messages.unshift(flying);     // wysłany i doręczony w tym samym kroku
-  }
-
-  const toLabel = [];     // opisy rysujemy po strzałkach, żeby linie ich nie przekreślały
-  const count = {};       // ile strzałek narysowano już dla danej pary, np. "0-2"
-  let flyingShift = 0;
-
-  // od końca, żeby następny komunikat był narysowany na wierzchu
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const msg = messages[i];
-    const pair = msg.from + "-" + msg.to;
-    count[pair] = (count[pair] || 0) + 1;
-    const shift = count[pair] * 8 - 2;
-    if (msg === flying) {
-      flyingShift = shift;        // lecący rysujemy na samym końcu
-      continue;
-    }
-    const isNew = i >= messages.length - newCount;
-    const progress = isNew ? newProgress : 1;
-    const isNext = i === 0;       // ten dotrze w następnym kroku
-    const arrow = drawArrow(msg, n, shift, isNext, progress);
-    if (progress === 1 && (isNext || messages.length <= MAX_LABELS)) {
-      toLabel.push({msg: msg, pos: arrow.label, bold: isNext});
-    }
-  }
-
-  for (const item of toLabel) {
-    drawLabel(item.msg, item.pos, item.bold);
+  // strzałki pod kółkami, dymki na samym wierzchu
+  for (const e of effects) {
+    const t = clamp01((now - e.start) / (e.arrive - e.start));
+    const smooth = t * t * (3 - 2 * t);                     // łagodny start i hamowanie
+    drawArrow(e.msg, n, smooth, clamp01((e.end - now) / 350));
   }
   for (const p of state.procs) {
     drawProcess(p, n);
   }
-  if (bubble) {
-    drawBubble(n);
-  }
-  if (flying) {
-    const arrow = drawArrow(flying, n, flyingShift, true, flyProgress);
-    drawFlyingLabel(flying, arrow.tip);
+  for (const e of effects) {
+    if (now < e.arrive) continue;                           // jeszcze leci
+    const age = now - e.arrive;
+    drawRing(e.msg, n, clamp01(age / 600));
+    const fadeIn = clamp01(age / 180);
+    const fadeOut = clamp01((e.end - now) / 350);
+    if (e.lines.length > 0) {
+      drawBubble(e.msg, e.lines, n, Math.min(fadeIn, fadeOut));
+    }
   }
 }
 
@@ -275,61 +253,81 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-// Przez ms milisekund wywołuje onFrame(t), gdzie t rośnie płynnie od 0 do 1.
-// Gdy czeka następne zadanie (ktoś kliknął), od razu przeskakuje na koniec.
-function animate(ms, onFrame) {
-  return new Promise(resolve => {
-    const begin = performance.now();
-    function frame() {
-      const t = pending > 0 ? 1 : Math.min(1, (performance.now() - begin) / ms);
-      onFrame(t * t * (3 - 2 * t));     // łagodny start i hamowanie
-      if (t < 1) requestAnimationFrame(frame);
-      else resolve();
+// jedna klatka animacji; zamawia następną, dopóki jest co animować
+function frame() {
+  const now = performance.now();
+
+  // gdy dolatuje nowy komunikat, starsze dymki zaczynają znikać
+  let newest = null;
+  for (const e of effects) {
+    if (now >= e.arrive) newest = e;
+  }
+  for (const e of effects) {
+    if (e !== newest && now >= e.arrive) {
+      e.end = Math.min(e.end, newest.arrive + 350);
     }
-    frame();
+  }
+
+  effects = effects.filter(e => now < e.end);
+  draw();
+  frameRunning = effects.length > 0;
+  if (frameRunning) requestAnimationFrame(frame);
+}
+
+// wypuszcza komunikat: leci przez flyMs, a potem dymek widać przez bubbleMs
+function launch(msg, lines, flyMs, bubbleMs) {
+  const start = performance.now();
+  effects.push({
+    msg: msg,
+    lines: lines,
+    start: start,
+    arrive: start + flyMs,
+    end: start + flyMs + bubbleMs
   });
-}
-
-// pokazuje nowy stan, a ostatnie count komunikatów "wyrasta" z nadawcy
-async function showWithNew(newState, count, ms) {
-  newCount = count;
-  newProgress = count > 0 ? 0 : 1;
-  showState(newState);
-  if (count > 0) {
-    await animate(ms, t => { newProgress = t; draw(); });
+  if (!frameRunning) {
+    frameRunning = true;
+    requestAnimationFrame(frame);
   }
-  newCount = 0;
 }
 
-// cały krok: komunikat leci do odbiorcy, pojawia się dymek i nowe komunikaty
+// czeka ms milisekund albo krócej, gdy ktoś kliknął i czeka następne zadanie
+async function waitForFlight(ms) {
+  const end = performance.now() + ms;
+  while (performance.now() < end && pending === 0) {
+    await sleep(10);
+  }
+}
+
+// cały krok: komunikat leci do odbiorcy, a po dolocie widać nowy stan i dymek
 async function showStep(newState, ms) {
-  const old = state;
-  const wasInFlight = old.in_flight.length > 0;
-  // Gdy nic nie leciało, komunikat mógł zostać wysłany i doręczony w jednym kroku
-  // (np. RELEASE przy wyjściu z CS). Wtedy Python podaje go w polu "delivered".
-  const msg = wasInFlight ? old.in_flight[0] : newState.delivered;
-  const fast = ms < 120;          // za szybko, żeby coś zobaczyć
+  // Gdy nic nie było w drodze, komunikat mógł zostać wysłany i doręczony w jednym
+  // kroku (np. RELEASE przy wyjściu z CS). Wtedy Python podaje go w polu "delivered".
+  const msg = state.in_flight.length > 0 ? state.in_flight[0] : newState.delivered;
 
-  if (msg && !fast) {
-    flying = msg;
-    await animate(ms * 0.6, t => { flyProgress = t; draw(); });
-    flying = null;
+  if (msg) {
+    const lines = describe(msg, state, newState);
+    if (ms >= 450) {
+      const flyMs = Math.min(750, ms * 0.6);
+      launch(msg, lines, flyMs, 2500);
+      await waitForFlight(flyMs);
+    } else {
+      // szybkie tempo: nie czekamy na dolot, dymek jest krótki albo nie ma go wcale
+      const short = ms >= 200 ? [msg.type + " ts=" + msg.ts] : [];
+      launch(msg, short, 350, 600);
+    }
   }
-  bubble = msg && !fast ? describe(msg, old, newState) : null;
-
-  const left = old.in_flight.length - (wasInFlight ? 1 : 0);   // zostało ze starych
-  await showWithNew(newState, newState.in_flight.length - left, fast ? 1 : ms * 0.2);
+  showState(newState);
 }
 
 // treść dymka: co odbiorca zrobił z komunikatem
 function describe(msg, old, newState) {
   const before = old.procs[msg.to];
   const after = newState.procs[msg.to];
-  const lines = ["P" + msg.to + " odbiera " + msg.type + " od P" + msg.from + ", ts=" + msg.ts];
+  const lines = [msg.type + " od P" + msg.from + ", ts=" + msg.ts];
 
   if (before.state === "DEAD") {
-    lines.push("Komunikat przepada, bo P" + msg.to + " nie działa");
-    return {pid: msg.to, type: msg.type, lines: lines};
+    lines.push("przepada, bo P" + msg.to + " nie działa");
+    return lines;
   }
 
   // zegar po odbiorze; przy REQUEST wysłanie REPLY dodało jeszcze 1
@@ -350,7 +348,7 @@ function describe(msg, old, newState) {
   if (before.state !== "IN_CS" && after.state === "IN_CS") {
     lines.push("WCHODZI DO CS");
   }
-  return {pid: msg.to, type: msg.type, lines: lines};
+  return lines;
 }
 
 
@@ -404,6 +402,17 @@ function showStatus() {
   setText("status", text);
 }
 
+// te same linijki co w terminalu, najnowsze na dole
+function showLog() {
+  const log = el("log");
+  // przewijam na dół tylko wtedy, gdy ktoś nie czyta właśnie starszych linijek
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+  log.textContent = state.log.join("\n");
+  if (atBottom) {
+    log.scrollTop = log.scrollHeight;
+  }
+}
+
 // pokazuje cały stan; wywoływane po każdej odpowiedzi z Pythona
 function showState(newState) {
   state = newState;
@@ -416,10 +425,7 @@ function showState(newState) {
   setText("statSent", state.sent);
   setText("statEntries", state.entries);
 
-  setText("flight", state.in_flight
-    .map(m => "P" + m.from + " → P" + m.to + "  " + m.type + "  ts=" + m.ts)
-    .join("\n"));
-  setText("log", state.log.slice(-300).reverse().join("\n"));
+  showLog();
 
   showStatus();
   showDetails();
@@ -461,7 +467,7 @@ function startNew(n) {
   el("n").value = n;
   return run(() => apiStart(n), newState => {
     selected = null;
-    bubble = null;
+    effects = [];
     showState(newState);
   });
 }
@@ -469,12 +475,6 @@ function startNew(n) {
 // ms = ile czasu ma zająć pokazanie tego kroku
 function step(ms) {
   return run(apiStep, newState => showStep(newState, ms));
-}
-
-// żądanie albo awaria procesu: nowe komunikaty (jeśli są) wylatują z nadawcy
-function showAction(newState) {
-  bubble = null;
-  return showWithNew(newState, newState.in_flight.length - state.in_flight.length, 500);
 }
 
 // liczba z pola "Procesy", pilnuje zakresu 2–50
@@ -530,7 +530,7 @@ el("stepBtn").onclick = () => {
 
 el("step10Btn").onclick = () => {
   stopPlaying();
-  play(10, () => 300);
+  play(10, () => 400);
 };
 
 el("playBtn").onclick = () => {
@@ -543,12 +543,12 @@ el("speed").oninput = showSpeed;
 el("requestBtn").onclick = () => {
   const pid = selected;
   // sprawdzam stan dopiero, gdy przyjdzie kolej: proces mógł już sam zgłosić żądanie
-  run(() => state.procs[pid].state === "IDLE" ? apiRequest(pid) : state, showAction);
+  run(() => state.procs[pid].state === "IDLE" ? apiRequest(pid) : state, showState);
 };
 
 el("killBtn").onclick = () => {
   const pid = selected;
-  run(() => apiKill(pid), showAction);
+  run(() => apiKill(pid), showState);
 };
 
 // klik w kółko wybiera proces, klik obok odznacza
