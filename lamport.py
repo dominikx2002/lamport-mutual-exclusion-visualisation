@@ -4,6 +4,15 @@ class Process:
         self.clock = 0
         self.queue = []
 
+        self.state = "IDLE"
+        self.my_request = None
+        self.replies = set()
+
+    def can_enter_cs(self, n):
+        return (self.state == "WANTED" 
+                and self.my_request == self.queue[0] 
+                and len(self.replies) == n - 1)
+
 
 class Simulation:
     def __init__(self, n):
@@ -28,21 +37,60 @@ class Simulation:
             p.queue.sort()
             p.clock += 1
             self.send(p.pid, msg["from"], "REPLY", p.clock)
+        elif msg["type"] == "REPLY":
+            p.replies.add(msg["from"])
+        elif msg["type"] == "RELEASE":
+            for r in p.queue:
+                if r[1] == msg["from"]:
+                    p.queue.remove(r)
+                    break
 
     def request(self, pid):
         p = self.procs[pid]
         p.clock += 1
         my_req = (p.clock, pid)
+        p.my_request = my_req
+        p.replies = set()
+        p.state = "WANTED"
         p.queue.append(my_req)
         p.queue.sort()
         for q in self.procs:
             if q.pid != pid:
                 self.send(pid, q.pid, "REQUEST", p.clock)
 
+    def check_entries(self):
+        n = len(self.procs)
+        for p in self.procs:
+            if p.can_enter_cs(n):
+                p .state = "IN CS"
+                print(f">>> P{p.pid} WCHODZI do CRITICAL SECTION")
+
+    def release(self, pid):
+        p = self.procs[pid]
+        p.queue.remove(p.my_request)
+        p.clock += 1
+        for q in self.procs:
+            if q.pid != pid:
+                self.send(pid, q.pid, "RELEASE", p.clock)
+        p.state = "IDLE"
+        p.my_request = None
+        print(f"P{p.pid} WYCHODZI z CRITICAL SECTION >>>")
+
 
 sim = Simulation(3)
 sim.request(0)
-while sim.in_flight:
-    sim.deliver_next()
+sim.request(2)
+
+def run():
+    while sim.in_flight:
+        sim.deliver_next()
+        sim.check_entries()
+
+run()
+sim.release(0)
+run()
+sim.release(2)
+run()
+
 for p in sim.procs:
-    print(f"P{p.pid}: C={p.clock}, kolejka={p.queue}")
+    print(f"P{p.pid}: stan={p.state}, kolejka={p.queue}")
